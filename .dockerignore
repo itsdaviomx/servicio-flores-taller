@@ -1,0 +1,3 @@
+# La imagen solo copia docker/; el código entra por volumen.
+*
+!docker/

@@ -1,9 +1,10 @@
+// shortLabel: el menú inferior del celular tiene ~75 px por sección.
 const sections = [
-    { id: 'home', label: 'Inicio' },
-    { id: 'quotes', label: 'Cotizaciones' },
-    { id: 'work-orders', label: 'Órdenes' },
-    { id: 'customers', label: 'Clientes' },
-    { id: 'collaborators', label: 'Colaboradores' },
+    { id: 'home', label: 'Inicio', shortLabel: 'Inicio' },
+    { id: 'quotes', label: 'Cotizaciones', shortLabel: 'Cotizar' },
+    { id: 'work-orders', label: 'Órdenes', shortLabel: 'Órdenes' },
+    { id: 'customers', label: 'Clientes', shortLabel: 'Clientes' },
+    { id: 'collaborators', label: 'Colaboradores', shortLabel: 'Maestros' },
 ] as const;
 
 /**
@@ -49,8 +50,9 @@ export function App() {
                             <a
                                 href={`#${section.id}`}
                                 className="flex min-h-14 items-center justify-center px-1 text-center text-xs"
+                                aria-label={section.label}
                             >
-                                {section.label}
+                                <span className="truncate">{section.shortLabel}</span>
                             </a>
                         </li>
                     ))}

@@ -32,6 +32,9 @@ Antes de cambiar algo, lee lo que aplique:
 
 ## Comandos
 
+Entorno local con Docker (`compose.yaml`): app en http://localhost:8000,
+MySQL en `127.0.0.1:3307`, Vite en el puerto 5173. Ver README.
+
 ```bash
 composer check      # Pint + Larastan (nivel máximo) + pruebas
 composer test       # solo pruebas (Unit, Feature, Arch)
