@@ -11,6 +11,7 @@ return [
     'boolean' => 'Debe ser verdadero o falso.',
     'email' => 'Debe ser un correo electrónico válido.',
     'integer' => 'Debe ser un número entero.',
+    'list' => 'Debe ser una lista.',
     'max' => [
         'array' => 'Admite hasta :max elementos.',
         'numeric' => 'Debe ser como máximo :max.',

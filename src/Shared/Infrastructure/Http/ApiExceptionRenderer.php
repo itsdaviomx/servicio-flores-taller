@@ -20,6 +20,7 @@ use Workshop\Shared\Domain\DomainError;
 use Workshop\Shared\Domain\InvalidState;
 use Workshop\Shared\Domain\InvalidValue;
 use Workshop\Shared\Domain\NotFound;
+use Workshop\Shared\Domain\VersionConflict;
 
 /**
  * Traduce cualquier excepción de una petición a /api a Problem Details.
@@ -66,6 +67,13 @@ final class ApiExceptionRenderer
                 $error->getMessage(),
                 headers: $error->acceptedTypes === [] ? [] : ['Accept' => implode(', ', $error->acceptedTypes)],
             ),
+            $error instanceof PreconditionFailure => new ProblemDetails(
+                $error->status,
+                $error->errorCode,
+                $error->status === 428 ? 'Falta la versión que se edita' : 'La versión no coincide',
+                $error->getMessage(),
+            ),
+            $error instanceof VersionConflict => $this->fromDomain($error, 412, 'La versión no coincide'),
             $error instanceof NotFound => $this->fromDomain($error, 404, 'Recurso no encontrado'),
             $error instanceof InvalidState => $this->fromDomain($error, 409, 'La operación no aplica en el estado actual'),
             $error instanceof InvalidValue => $this->fromDomain($error, 422, 'La petición tiene datos inválidos'),
