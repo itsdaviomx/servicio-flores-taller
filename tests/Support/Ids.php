@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support;
+
+/** UUID fijos y legibles para las pruebas. */
+final class Ids
+{
+    public const JUAN = '0193a6f0-0000-7000-8000-000000000001';
+
+    public const ANA = '0193a6f0-0000-7000-8000-000000000002';
+
+    public const VERSA = '0193a6f0-0000-7000-8000-00000000000a';
+
+    public const JETTA = '0193a6f0-0000-7000-8000-00000000000b';
+
+    public const AVEO = '0193a6f0-0000-7000-8000-00000000000c';
+
+    /** Formato válido, pero nunca se guarda. */
+    public const MISSING = '0193a6f0-0000-7000-8000-0000000000ff';
+}
