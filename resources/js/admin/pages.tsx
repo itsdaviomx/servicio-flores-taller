@@ -18,6 +18,7 @@ export function HomePage() {
                 </LinkButton>
                 <LinkButton to="/clientes">Buscar cliente</LinkButton>
                 <LinkButton to="/vehiculos">Buscar por placas</LinkButton>
+                <LinkButton to="/catalogo">Catálogo de servicios</LinkButton>
             </div>
             <p className="mt-8 text-slate-600">
                 Aquí irán los carros en proceso, las entregas próximas y los saldos pendientes.

@@ -2,11 +2,12 @@ import { Link } from 'react-router';
 
 import { plural } from '@/shared/format';
 import { Button } from '@/shared/ui/Button';
+import { SearchBar, SortSelect, useUrlSearch, useUrlSort } from '@/shared/ui/list';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
 import { useVehicleList, type VehicleSort } from './api';
-import { DirectoryTabs, SearchBar, SortSelect, useUrlSearch, useUrlSort } from './listControls';
+import { DirectoryTabs } from './listControls';
 import { PlateBadge, vehicleTitle } from './vehicleParts';
 
 const SORTS = [
@@ -33,7 +34,7 @@ export function VehiclesPage() {
                 placeholder="Placas, serie, marca o modelo"
                 text={search.text}
                 onText={search.setText}
-                sort={<SortSelect value={sort} onChange={setSort} options={SORTS} />}
+                controls={<SortSelect value={sort} onChange={setSort} options={SORTS} />}
             />
 
             {list.isPending ? (

@@ -161,3 +161,49 @@ export function SelectField({
         </FieldShell>
     );
 }
+
+interface CheckboxFieldProps {
+    name: string;
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+    hint?: string | undefined;
+    errors?: string[] | undefined;
+}
+
+/** Casilla con la etiqueta como zona táctil: todo el renglón la marca. */
+export function CheckboxField({ name, label, checked, onChange, hint, errors = [] }: CheckboxFieldProps) {
+    const id = `field-${name}`;
+    const hintId = hint === undefined ? undefined : `${id}-hint`;
+    const errorId = errors.length === 0 ? undefined : `${id}-errors`;
+
+    return (
+        <div>
+            <label htmlFor={id} className="inline-flex min-h-11 cursor-pointer items-center gap-3 font-medium text-slate-800">
+                <input
+                    id={id}
+                    name={name}
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(event) => onChange(event.target.checked)}
+                    aria-invalid={errors.length > 0 || undefined}
+                    aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}
+                    className="size-6 shrink-0 accent-blue-700"
+                />
+                {label}
+            </label>
+            {hint !== undefined && (
+                <p id={hintId} className="text-sm text-slate-500 sm:pl-9">
+                    {hint}
+                </p>
+            )}
+            {errorId !== undefined && (
+                <ul id={errorId} className="mt-1 text-sm text-red-700 sm:pl-9">
+                    {errors.map((error) => (
+                        <li key={error}>{error}</li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}

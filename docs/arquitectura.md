@@ -184,12 +184,19 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   `fieldErrors` y `correlationId`.
 - **Altas con `PUT` y un UUIDv7 generado en el navegador**, uno por
   formulario: repetir "Guardar" no duplica, y es el mismo camino que usará el
-  modo offline. **Ediciones con `PATCH`** (JSON Merge Patch) solo con lo que
+  modo offline. El catálogo es la excepción: se edita con conexión y sus altas
+  usan `POST`. **Ediciones con `PATCH`** (JSON Merge Patch) solo con lo que
   cambió.
 - **Validación en el servidor:** el formulario muestra todos los errores del
   `422` juntos y enfoca el primero.
-- Búsqueda y orden viven en la URL (`?q=`, `?sort=`): "atrás" y los enlaces
-  conservan la lista.
+- Búsqueda, orden y filtros viven en la URL (`?q=`, `?sort=`, `?status=`):
+  "atrás" y los enlaces conservan la lista. Los controles son comunes
+  (`shared/ui/list.tsx`).
+- **Dinero:** la API lo manda como texto decimal y `formatMoney` lo agrupa
+  como texto ("1250.00" → "$1,250.00"), sin pasar por `float`.
+- **Navegación:** barra lateral en iPad y computadora; en el celular, menú
+  inferior con cinco secciones. Lo que no cabe ahí (el catálogo) se abre
+  desde Inicio.
 
 ## Portal del cliente
 

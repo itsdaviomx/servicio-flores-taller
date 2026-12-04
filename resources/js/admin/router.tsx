@@ -1,6 +1,8 @@
 import { createBrowserRouter } from 'react-router';
 
 import { AppLayout } from './AppLayout';
+import { CatalogPage } from './catalog/CatalogPage';
+import { EditServicePage, NewServicePage } from './catalog/ServiceFormPage';
 import { CustomerDetailPage } from './customers/CustomerDetailPage';
 import { EditCustomerPage, NewCustomerPage } from './customers/CustomerFormPage';
 import { CustomersPage } from './customers/CustomersPage';
@@ -33,6 +35,9 @@ export const router = createBrowserRouter([
             { path: 'cotizaciones', element: <ComingSoonPage title="Cotizaciones" /> },
             { path: 'ordenes', element: <ComingSoonPage title="Órdenes de trabajo" /> },
             { path: 'colaboradores', element: <ComingSoonPage title="Colaboradores" /> },
+            { path: 'catalogo', element: <CatalogPage /> },
+            { path: 'catalogo/nuevo', element: <NewServicePage /> },
+            { path: 'catalogo/:serviceId/editar', element: <EditServicePage /> },
             { path: '*', element: <NotFoundPage /> },
         ],
     },
