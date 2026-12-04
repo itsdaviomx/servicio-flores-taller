@@ -22,6 +22,12 @@ arch('no quedan funciones de depuración')
     ->expect(['dd', 'dump', 'ray', 'var_dump', 'print_r', 'die'])
     ->not->toBeUsed();
 
+/** @return list<string> la capa indicada de todos los módulos */
+$layerOfEvery = fn (string $layer): array => array_map(
+    fn (string $module): string => "Workshop\\{$module}\\{$layer}",
+    $modules,
+);
+
 foreach ($modules as $module) {
     arch("{$module}: el dominio no depende del framework ni de otras capas")
         ->expect("Workshop\\{$module}\\Domain")
@@ -29,8 +35,8 @@ foreach ($modules as $module) {
             'Illuminate',
             'Laravel',
             'App',
-            "Workshop\\{$module}\\Application",
-            "Workshop\\{$module}\\Infrastructure",
+            ...$layerOfEvery('Application'),
+            ...$layerOfEvery('Infrastructure'),
         ]);
 
     arch("{$module}: la aplicación no depende del framework ni de la infraestructura")
@@ -39,18 +45,26 @@ foreach ($modules as $module) {
             'Illuminate',
             'Laravel',
             'App',
-            "Workshop\\{$module}\\Infrastructure",
+            ...$layerOfEvery('Infrastructure'),
         ]);
 
     arch("{$module}: los value objects y entidades del dominio son finales")
         ->expect("Workshop\\{$module}\\Domain")
         ->classes()
         ->toBeFinal()
-        ->ignoring("Workshop\\{$module}\\Domain\\DomainError");
+        // Bases abstractas compartidas: las clases concretas sí son finales.
+        ->ignoring([
+            'Workshop\\Shared\\Domain\\DomainError',
+            'Workshop\\Shared\\Domain\\NotFound',
+            'Workshop\\Shared\\Domain\\InvalidState',
+            'Workshop\\Shared\\Domain\\Identifier',
+        ]);
 }
 
+// Shared es el núcleo compartido: su infraestructura (Problem Details,
+// listados, middleware) existe para que la usen las demás infraestructuras.
 foreach ($modules as $module) {
-    foreach (array_diff($modules, [$module]) as $other) {
+    foreach (array_diff($modules, [$module, 'Shared']) as $other) {
         arch("{$module} no usa la infraestructura de {$other}")
             ->expect("Workshop\\{$module}")
             ->not->toUse("Workshop\\{$other}\\Infrastructure");
