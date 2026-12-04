@@ -1,0 +1,269 @@
+<?php
+
+declare(strict_types=1);
+
+use Tests\Support\FakeQuoteReferences;
+use Tests\Support\FixedClock;
+use Tests\Support\Ids;
+use Tests\Support\InMemoryQuoteNumbers;
+use Tests\Support\InMemoryQuoteRepository;
+use Tests\Support\RecordingTransactionRunner;
+use Tests\Support\SequentialIdGenerator;
+use Workshop\Customers\Domain\VehicleId;
+use Workshop\Quotes\Application\DeleteQuote;
+use Workshop\Quotes\Application\PatchQuote;
+use Workshop\Quotes\Application\PutQuote;
+use Workshop\Quotes\Application\QuoteInput;
+use Workshop\Quotes\Application\QuoteItemInput;
+use Workshop\Quotes\Application\QuoteItemsParser;
+use Workshop\Quotes\Application\QuoteTermsInput;
+use Workshop\Quotes\Application\RegisterQuote;
+use Workshop\Quotes\Application\ReplaceQuoteItems;
+use Workshop\Quotes\Domain\Quote;
+use Workshop\Quotes\Domain\QuoteConflict;
+use Workshop\Quotes\Domain\QuoteId;
+use Workshop\Quotes\Domain\QuoteNotFound;
+use Workshop\Quotes\Domain\QuoteStatus;
+use Workshop\Shared\Domain\VersionConflict;
+
+/** @param  list<QuoteItemInput>  $items */
+function quoteInput(?string $vehicleId = Ids::VERSA, array $items = [], QuoteTermsInput $terms = new QuoteTermsInput): QuoteInput
+{
+    return new QuoteInput($vehicleId, $terms, $items);
+}
+
+function line(?string $price = '1000.00', ?string $quantity = null, ?string $description = 'Pintura de cofre', ?string $service = null): QuoteItemInput
+{
+    return new QuoteItemInput($service, $description, $quantity, $price);
+}
+
+beforeEach(function () {
+    $this->quotes = new InMemoryQuoteRepository;
+    $this->references = new FakeQuoteReferences(
+        owners: [Ids::VERSA => Ids::JUAN, Ids::JETTA => Ids::ANA],
+        services: [Ids::PULIDO, Ids::COFRE],
+    );
+    $this->transaction = new RecordingTransactionRunner;
+    $this->put = new PutQuote(
+        $this->quotes,
+        $this->references,
+        new QuoteItemsParser($this->references),
+        new InMemoryQuoteNumbers,
+        new FixedClock('2026-12-04'),
+        $this->transaction,
+    );
+    $this->id = QuoteId::fromString(Ids::QUOTE);
+});
+
+describe('PutQuote', function () {
+    it('crea un borrador con folio, el dueño del vehículo y la fecha de hoy', function () {
+        $created = $this->put->handle($this->id, quoteInput(items: [
+            line('1250.00', service: Ids::PULIDO),
+            line('850', '2', 'Reparación de defensa'),
+        ]));
+
+        $quote = $this->quotes->stored(Ids::QUOTE);
+
+        expect($created)->toBeTrue()
+            ->and($quote?->number()->toString())->toBe('COT-2026-0001')
+            ->and($quote?->status())->toBe(QuoteStatus::Draft)
+            ->and($quote?->customerId()->toString())->toBe(Ids::JUAN)
+            ->and($quote?->terms()->issuedOn->toString())->toBe('2026-12-04')
+            ->and($quote?->totals()->subtotal->toDecimal())->toBe('2950.00')
+            ->and($quote?->items()[0]->serviceId?->toString())->toBe(Ids::PULIDO)
+            ->and($this->transaction->runs)->toBe(1);
+    });
+
+    it('numera consecutivo', function () {
+        $this->put->handle($this->id, quoteInput());
+        $this->put->handle(QuoteId::fromString(Ids::OTHER_QUOTE), quoteInput(Ids::JETTA));
+
+        expect($this->quotes->stored(Ids::OTHER_QUOTE)?->number()->toString())->toBe('COT-2026-0002')
+            ->and($this->quotes->stored(Ids::OTHER_QUOTE)?->customerId()->toString())->toBe(Ids::ANA);
+    });
+
+    it('repetido con el mismo contenido no cambia nada', function () {
+        $input = quoteInput(items: [line('1250', service: Ids::PULIDO)], terms: new QuoteTermsInput(discount: '50'));
+        $this->put->handle($this->id, $input);
+
+        expect($this->put->handle($this->id, $input))->toBeFalse()
+            ->and($this->quotes->stored(Ids::QUOTE)?->number()->toString())->toBe('COT-2026-0001')
+            ->and($this->transaction->runs)->toBe(1);
+    });
+
+    it('repetido otro día sin fecha conserva la fecha original', function () {
+        $this->put->handle($this->id, quoteInput());
+
+        $tomorrow = new PutQuote(
+            $this->quotes,
+            $this->references,
+            new QuoteItemsParser($this->references),
+            new InMemoryQuoteNumbers,
+            new FixedClock('2026-12-05'),
+            $this->transaction,
+        );
+
+        expect($tomorrow->handle($this->id, quoteInput()))->toBeFalse();
+    });
+
+    it('repetido con otro contenido responde 409 en lugar de reemplazar', function () {
+        $this->put->handle($this->id, quoteInput(items: [line('1000')]));
+
+        expect(fn () => $this->put->handle($this->id, quoteInput(items: [line('1200')])))
+            ->toThrow(QuoteConflict::class, 'La cotización '.Ids::QUOTE.' ya existe con otros datos. Para cambiarla usa PATCH o PUT /items con If-Match.');
+    });
+
+    it('no revive el ID de una cotización dada de baja', function () {
+        $this->put->handle($this->id, quoteInput());
+        (new DeleteQuote($this->quotes))->handle($this->id, 1);
+
+        expect(fn () => $this->put->handle($this->id, quoteInput()))->toThrow(QuoteConflict::class);
+    });
+
+    it('reporta todos los errores juntos, con la posición de cada partida', function () {
+        $errors = validationErrors(fn () => $this->put->handle($this->id, quoteInput(
+            vehicleId: null,
+            items: [
+                line('100'),
+                line(price: null, description: ' '),
+                line('abc', quantity: '0', service: Ids::MISSING),
+            ],
+            terms: new QuoteTermsInput(issuedOn: '04/12/2026', validUntil: '2026-13-01', notes: str_repeat('a', 2001)),
+        )));
+
+        expect($errors)->toBe([
+            'vehicleId' => ['Falta el vehículo.'],
+            'issuedOn' => ['"04/12/2026" no es una fecha válida: usa AAAA-MM-DD.'],
+            'validUntil' => ['"2026-13-01" no es una fecha válida: usa AAAA-MM-DD.'],
+            'notes' => ['Máximo 2000 caracteres en las notas.'],
+            'items.1.description' => ['Falta la descripción.'],
+            'items.1.unitPrice' => ['Falta el precio.'],
+            'items.2.serviceId' => ['El servicio no existe o fue dado de baja.'],
+            'items.2.quantity' => ['"0" no es una cantidad válida: debe ser mayor que 0, con hasta 2 decimales.'],
+            'items.2.unitPrice' => ['"abc" no es un importe válido: usa hasta 10 enteros y 2 decimales.'],
+        ])->and($this->quotes->count())->toBe(0);
+    });
+
+    it('exige un vehículo vigente', function () {
+        $errors = validationErrors(fn () => $this->put->handle($this->id, quoteInput(Ids::AVEO)));
+
+        expect($errors)->toBe(['vehicleId' => ['El vehículo no existe o fue dado de baja.']]);
+    });
+
+    it('marca el descuento que rebasa el subtotal y la vigencia anterior a la fecha', function () {
+        $errors = validationErrors(fn () => $this->put->handle($this->id, quoteInput(
+            items: [line('100')],
+            terms: new QuoteTermsInput(issuedOn: '2026-12-04', validUntil: '2026-12-01', discount: '150'),
+        )));
+
+        expect($errors)->toBe([
+            'validUntil' => ['La vigencia no puede ser anterior a la fecha de la cotización.'],
+            'discount' => ['El descuento (150.00) no puede ser mayor que el subtotal (100.00).'],
+        ]);
+    });
+
+    it('acepta hasta 100 partidas', function () {
+        $errors = validationErrors(fn () => $this->put->handle($this->id, quoteInput(items: array_fill(0, 101, line()))));
+
+        expect($errors)->toBe(['items' => ['Una cotización admite hasta 100 partidas.']]);
+    });
+});
+
+it('RegisterQuote crea con un ID del servidor', function () {
+    $register = new RegisterQuote($this->put, new SequentialIdGenerator(Ids::OTHER_QUOTE));
+
+    expect($register->handle(quoteInput())->toString())->toBe(Ids::OTHER_QUOTE)
+        ->and($this->quotes->stored(Ids::OTHER_QUOTE))->not->toBeNull();
+});
+
+describe('cambios con versión', function () {
+    beforeEach(function () {
+        $this->put->handle($this->id, quoteInput(
+            items: [line('1000', service: Ids::PULIDO), line('500')],
+            terms: new QuoteTermsInput(validUntil: '2026-12-19', discount: '100', notes: 'Incluye pulido'),
+        ));
+        $this->patch = new PatchQuote($this->quotes);
+        $this->replace = new ReplaceQuoteItems($this->quotes, new QuoteItemsParser($this->references));
+    });
+
+    it('PatchQuote cambia solo lo enviado, recalcula y sube la versión', function () {
+        $this->patch->handle($this->id, 1, ['discount' => '250', 'notes' => null]);
+
+        $quote = $this->quotes->stored(Ids::QUOTE);
+
+        expect($quote?->version())->toBe(2)
+            ->and($quote?->terms()->discount->toDecimal())->toBe('250.00')
+            ->and($quote?->terms()->notes)->toBeNull()
+            ->and($quote?->terms()->validUntil?->toString())->toBe('2026-12-19')
+            ->and($quote?->totals()->total->toDecimal())->toBe('1250.00');
+    });
+
+    it('PatchQuote rechaza una versión vieja antes de validar', function () {
+        $this->patch->handle($this->id, 1, ['notes' => 'Primera']);
+
+        expect(fn () => $this->patch->handle($this->id, 1, ['discount' => 'mucho']))
+            ->toThrow(VersionConflict::class, 'La cotización cambió desde que la abriste (editabas la versión 1; ahora es la 2). Vuelve a cargarla.');
+    });
+
+    it('PatchQuote valida el resultado: fecha obligatoria, vigencia y descuento', function () {
+        $errors = validationErrors(fn () => $this->patch->handle($this->id, 1, [
+            'issuedOn' => null,
+            'discount' => '1500.01',
+        ]));
+
+        expect($errors)->toBe([
+            'issuedOn' => ['Falta la fecha.'],
+            'discount' => ['El descuento (1500.01) no puede ser mayor que el subtotal (1500.00).'],
+        ])->and($this->quotes->stored(Ids::QUOTE)?->version())->toBe(1);
+    });
+
+    it('PatchQuote no cambia una cotización aceptada', function () {
+        $this->quotes->put(Quote::restore(
+            $this->id,
+            $this->quotes->stored(Ids::QUOTE)->number(),
+            $this->quotes->stored(Ids::QUOTE)->customerId(),
+            VehicleId::fromString(Ids::VERSA),
+            QuoteStatus::Accepted,
+            $this->quotes->stored(Ids::QUOTE)->terms(),
+            $this->quotes->stored(Ids::QUOTE)->items(),
+            1,
+        ));
+
+        expect(fn () => $this->patch->handle($this->id, 1, ['notes' => 'Otra']))->toThrow(QuoteConflict::class);
+    });
+
+    it('ReplaceQuoteItems reemplaza todas las partidas y recalcula', function () {
+        $this->replace->handle($this->id, 1, [line('300', '3', 'Pulido de faros'), line('200', service: Ids::COFRE)]);
+
+        $quote = $this->quotes->stored(Ids::QUOTE);
+
+        expect($quote?->version())->toBe(2)
+            ->and(count($quote?->items() ?? []))->toBe(2)
+            ->and($quote?->totals()->subtotal->toDecimal())->toBe('1100.00')
+            ->and($quote?->totals()->total->toDecimal())->toBe('1000.00');
+    });
+
+    it('ReplaceQuoteItems conserva la referencia a un servicio que hoy ya no existe', function () {
+        $this->references->services = [];
+
+        $this->replace->handle($this->id, 1, [line('1100', service: Ids::PULIDO)]);
+
+        expect($this->quotes->stored(Ids::QUOTE)?->serviceIds()[0]->toString())->toBe(Ids::PULIDO);
+    });
+
+    it('ReplaceQuoteItems avisa en las partidas si el descuento ya no cabe', function () {
+        $errors = validationErrors(fn () => $this->replace->handle($this->id, 1, [line('50')]));
+
+        expect($errors)->toBe(['items' => ['El descuento (100.00) no puede ser mayor que el subtotal (50.00).']]);
+    });
+
+    it('DeleteQuote da de baja el borrador en la versión vista', function () {
+        expect(fn () => (new DeleteQuote($this->quotes))->handle($this->id, 7))->toThrow(VersionConflict::class);
+
+        (new DeleteQuote($this->quotes))->handle($this->id, 1);
+
+        expect($this->quotes->wasDeleted($this->id))->toBeTrue()
+            ->and(fn () => (new DeleteQuote($this->quotes))->handle($this->id, 1))
+            ->toThrow(QuoteNotFound::class, 'No existe la cotización '.Ids::QUOTE.'.');
+    });
+});

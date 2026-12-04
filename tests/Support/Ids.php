@@ -23,6 +23,10 @@ final class Ids
 
     public const DEFENSA = '0193a6f0-0000-7000-8000-000000000103';
 
+    public const QUOTE = '0193a6f0-0000-7000-8000-000000000201';
+
+    public const OTHER_QUOTE = '0193a6f0-0000-7000-8000-000000000202';
+
     /** Formato válido, pero nunca se guarda. */
     public const MISSING = '0193a6f0-0000-7000-8000-0000000000ff';
 }
