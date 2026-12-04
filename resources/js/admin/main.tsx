@@ -1,9 +1,12 @@
 import '../../css/app.css';
 
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { RouterProvider } from 'react-router';
 
-import { App } from './App';
+import { queryClient } from './queryClient';
+import { router } from './router';
 
 const root = document.getElementById('app');
 
@@ -13,6 +16,8 @@ if (root === null) {
 
 createRoot(root).render(
     <StrictMode>
-        <App />
+        <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+        </QueryClientProvider>
     </StrictMode>,
 );
