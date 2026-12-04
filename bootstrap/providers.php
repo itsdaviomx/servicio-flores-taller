@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use App\Providers\AppServiceProvider;
+use Workshop\Customers\Infrastructure\CustomersServiceProvider;
+use Workshop\Shared\Infrastructure\SharedServiceProvider;
 
 return [
     AppServiceProvider::class,
+    SharedServiceProvider::class,
+    CustomersServiceProvider::class,
 ];

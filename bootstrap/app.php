@@ -6,6 +6,14 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Workshop\Shared\Application\InvalidInput;
+use Workshop\Shared\Domain\DomainError;
+use Workshop\Shared\Infrastructure\Http\ApiExceptionRenderer;
+use Workshop\Shared\Infrastructure\Http\InvalidQueryParameter;
+use Workshop\Shared\Infrastructure\Http\InvalidRequestBody;
+use Workshop\Shared\Infrastructure\Http\Middleware\AddSecurityHeaders;
+use Workshop\Shared\Infrastructure\Http\Middleware\AssignCorrelationId;
+use Workshop\Shared\Infrastructure\Http\Middleware\RequireJsonBody;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,10 +24,29 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->prepend(AssignCorrelationId::class);
+        $middleware->append(AddSecurityHeaders::class);
+
+        // Las SPA del mismo dominio se autentican con la cookie de sesión.
+        $middleware->statefulApi();
+        $middleware->api(append: [RequireJsonBody::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Errores esperados: son respuestas normales, no fallas del servidor.
+        $exceptions->dontReport([
+            DomainError::class,
+            InvalidInput::class,
+            InvalidQueryParameter::class,
+            InvalidRequestBody::class,
+        ]);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+
+        $exceptions->render(
+            fn (Throwable $error, Request $request) => $request->is('api/*')
+                ? app(ApiExceptionRenderer::class)->render($error, $request)
+                : null,
         );
     })->create();

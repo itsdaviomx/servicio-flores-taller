@@ -48,14 +48,14 @@ erDiagram
 |---|---|---|
 | id | uuid PK | |
 | name | varchar(150) | obligatorio |
-| phone | varchar(20) null | |
-| whatsapp | varchar(20) null | formato `52…` para wa.me |
+| phone | varchar(10) null | 10 dígitos, sin formato: así se busca igual como sea que se capture |
+| whatsapp | varchar(10) null | igual que `phone`; si falta, WhatsApp usa `phone`. El `52…` de wa.me se arma al enviar |
 | email | varchar(150) null | para avisos del portal |
 | notes | text null | |
 | tax_id | varchar(13) null | RFC; datos fiscales opcionales |
 | legal_name | varchar(200) null | razón social |
-| tax_regime | varchar(3) null | clave SAT (ej. 612) |
-| tax_zip | varchar(5) null | CP fiscal |
+| tax_regime | char(3) null | clave SAT (ej. 612) |
+| tax_zip | char(5) null | CP fiscal |
 | cfdi_use | varchar(4) null | clave SAT (ej. G03) |
 | timestamps, deleted_at | | |
 
@@ -65,16 +65,19 @@ erDiagram
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
-| customer_id | uuid FK | dueño actual |
+| customer_id | uuid FK | dueño actual; `RESTRICT` al borrar (las bajas son lógicas) |
 | make | varchar(50) | marca |
 | model | varchar(80) | |
-| year | smallint null | |
+| year | smallint unsigned null | 1900–2100 |
 | color | varchar(50) null | |
 | paint_code | varchar(30) null | clave para igualación de color |
-| plate | varchar(15) null | índice |
-| vin | varchar(17) null | número de serie |
+| plate | varchar(10) null | mayúsculas, sin espacios ni guiones |
+| vin | char(17) null | número de serie; sin I, O ni Q |
 | notes | text null | |
 | timestamps, deleted_at | | |
+
+Índices: `plate`, `vin`. Dar de baja un cliente da de baja sus vehículos en
+la misma transacción.
 
 ### `services` (catálogo)
 | Columna | Tipo | Notas |

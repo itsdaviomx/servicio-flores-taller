@@ -80,7 +80,10 @@ casos de uso como clases, dependencias por constructor hacia interfaces.
 
 ```text
 src/                        Namespace Workshop\ — el núcleo, por módulo
-├── Shared/                 Money, Quantity, DomainError, Clock, IdGenerator…
+├── Shared/                 Núcleo compartido. Domain: Money, Quantity, Identifier,
+│                           errores base. Application: paginación, IdGenerator,
+│                           TransactionRunner. Infrastructure: Problem Details,
+│                           listados, middleware (correlation id, cabeceras, JSON).
 ├── Customers/              Clientes y vehículos
 ├── Catalog/                Servicios y precios de referencia
 ├── Quotes/                 Cotizaciones, partidas, decisiones
@@ -97,15 +100,20 @@ Cada módulo:
 │                           de entrada y DTOs de salida. Solo conoce puertos.
 └── Infrastructure/
     ├── Persistence/        Modelos Eloquent + repositorios que implementan los
-    │                       puertos + mappers modelo ↔ entidad.
-    └── Http/V1/            Controladores, FormRequests y Resources (adaptadores
-                            de entrada).
+    │                       puertos + mappers modelo ↔ entidad. Las lecturas
+    │                       (listados, detalle) van directo a vistas planas.
+    ├── Http/V1/            Controladores delgados, FormRequests (solo tipos) y
+    │                       el mapeo a JSON; rutas del módulo.
+    └── <Módulo>ServiceProvider  Enlaza puertos con adaptadores y monta las rutas.
 
-app/                        Solo "pegamento" de Laravel: providers que enlazan
-                            puertos con adaptadores, middleware transversal
-                            (CorrelationId, Idempotency, SecurityHeaders) y el
-                            manejador de errores RFC 9457.
+app/                        Solo lo que no es del negocio: usuarios, sesión
+                            (login) y comandos de consola.
 ```
+
+Ejemplo completo, que sirve de plantilla para los demás módulos:
+`src/Customers/` (clientes y vehículos), con sus pruebas en
+`tests/Unit/Customers/` (dominio y casos de uso con dobles en memoria de
+`tests/Support/`) y `tests/Feature/Customers/` (contrato HTTP contra la base).
 
 ```mermaid
 flowchart LR
@@ -120,7 +128,9 @@ flowchart LR
 
 - `Domain` no usa Laravel, Eloquent ni otras capas.
 - `Application` no usa Laravel ni la infraestructura.
-- Un módulo nunca usa la infraestructura de otro.
+- Un módulo nunca usa la infraestructura de otro. La excepción es `Shared`,
+  cuya infraestructura existe para que la usen las demás; aun así, ningún
+  `Domain` ni `Application` puede usarla.
 - Todo `src/` declara `strict_types`; las clases del dominio son `final`.
 
 **Decisiones:**
