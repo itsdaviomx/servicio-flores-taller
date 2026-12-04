@@ -82,13 +82,16 @@ la misma transacción.
 ### `services` (catálogo)
 | Columna | Tipo | Notas |
 |---|---|---|
-| id | bigint PK | no se crea offline |
-| name | varchar(120) | |
-| category | varchar(50) | hojalatería, pintura, pulido… |
-| reference_price | decimal(10,2) null | sugerido, editable en cada partida |
-| active | boolean | |
-| sort_order | smallint | |
-| timestamps | | |
+| id | uuid PK | lo genera el servidor (no se crea offline) |
+| name | varchar(120) | único entre los vigentes, sin distinguir mayúsculas |
+| category | varchar(50) | texto libre: Hojalatería, Pintura, Pulido…; primera letra en mayúscula |
+| reference_price | decimal(10,2) null | sugerido, con IVA; editable en cada partida |
+| active | boolean | inactivo = existe, pero no se ofrece al cotizar |
+| sort_order | smallint unsigned | 0–9999, orden dentro de su categoría |
+| timestamps, deleted_at | | |
+
+UUID aunque no se cree offline: así todo el núcleo usa el mismo `Identifier`
+y las partidas (que sí se crean offline) siempre referencian UUIDs.
 
 ### `quotes`
 | Columna | Tipo | Notas |
@@ -111,7 +114,7 @@ la misma transacción.
 |---|---|---|
 | id | uuid PK | |
 | quote_id | uuid FK | cascade |
-| service_id | bigint FK null | referencia; puede ser partida libre |
+| service_id | uuid FK null | referencia; puede ser partida libre |
 | description | varchar(255) | **copiada** |
 | quantity | decimal(8,2) | |
 | unit_price | decimal(10,2) | **copiado** y editable |

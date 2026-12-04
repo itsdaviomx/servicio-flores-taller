@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use RuntimeException;
+use Workshop\Catalog\Infrastructure\Persistence\ServiceRecord;
 use Workshop\Customers\Infrastructure\Persistence\CustomerRecord;
 use Workshop\Customers\Infrastructure\Persistence\VehicleRecord;
 
@@ -38,5 +39,8 @@ final class DatabaseSeeder extends Seeder
             });
 
         CustomerRecord::factory()->count(5)->withTaxProfile()->create();
+
+        ServiceRecord::factory()->count(18)->create();
+        ServiceRecord::factory()->count(2)->inactive()->create();
     }
 }
