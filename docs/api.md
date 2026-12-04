@@ -16,9 +16,11 @@ interna, al portal del cliente y a la sincronización offline (fase 1.5).
 
 ### Formato
 
-- Peticiones y respuestas en JSON (`application/json`), UTF-8.
+- Peticiones y respuestas en JSON (`application/json`), UTF-8. `PATCH` usa
+  `application/merge-patch+json`. Otro `Content-Type` → `415` con la cabecera
+  `Accept` indicando el esperado; un cuerpo que no es un objeto JSON → `400`.
 - **Campos en `camelCase`** en el JSON; `snake_case` en la base. La traducción
-  vive en los API Resources.
+  vive en el adaptador HTTP de cada módulo (p. ej. `CustomersJson`).
 - Identificadores: UUID en texto. Fechas: `YYYY-MM-DD`. Fechas con hora:
   ISO-8601 con zona (`2026-12-03T10:30:00-06:00`).
 - **Dinero como string decimal** (`"1250.00"`), nunca número flotante.
@@ -46,10 +48,15 @@ crean**. Por ejemplo, avanzar una orden es
 - `meta`: `currentPage`, `perPage`, `total`, `lastPage`.
   `links`: `first`, `prev`, `next`, `last`.
 - Filtros con `filter[campo]=valor` (ej. `filter[status]=ready`); búsqueda de
-  texto con `q`. Solo se aceptan filtros documentados; uno desconocido → `400`.
+  texto con `q` (hasta 100 caracteres; `%` y `_` se buscan literalmente).
 - Orden con `sort`, `-` para descendente, campos en lista blanca:
-  `sort=-promisedOn,createdAt`.
+  `sort=-promisedOn,createdAt`. Siempre se desempata por `id`, así la
+  paginación no repite ni salta filas.
 - Relaciones opcionales con `include` en lista blanca: `include=vehicle,items`.
+- **Lista blanca estricta:** un parámetro, filtro, campo de orden o `include`
+  que el endpoint no documenta → `400 INVALID_PARAMETER`, en lugar de
+  ignorarse en silencio.
+- Los `links` conservan los parámetros de la petición (filtros, orden, `q`).
 
 ### Idempotencia
 
@@ -84,14 +91,25 @@ Formato Problem Details (RFC 9457), `Content-Type: application/problem+json`:
   "title": "La petición tiene datos inválidos",
   "status": 422,
   "code": "VALIDATION_FAILED",
-  "detail": "2 campos no cumplen sus reglas",
+  "detail": "2 campos no cumplen sus reglas.",
   "errors": { "items.0.unitPrice": ["Debe ser mayor o igual a 0."] },
   "correlationId": "5f0c2b1e-…"
 }
 ```
 
 `code` es estable y es lo que el frontend usa para decidir; `title` y
-`detail` son para personas.
+`detail` son para personas. Los errores de negocio usan un `code` propio del
+recurso (`CUSTOMER_NOT_FOUND`, `VEHICLE_DELETED`…); el estado HTTP dice la
+categoría.
+
+**Validación en dos pasos**, ambos `422 VALIDATION_FAILED` con `errors` por
+campo:
+
+1. Forma: tipos (`"Debe ser texto."`) y campos que el endpoint no conoce
+   (`"Este campo no existe en este endpoint."`; nunca se ignoran).
+2. Reglas del negocio, en el dominio: obligatorios, formatos (teléfono, RFC,
+   placas, VIN) y longitudes. Se reportan **todos juntos**, para corregir el
+   formulario de una vez.
 
 | HTTP | `code` | Cuándo |
 |---|---|---|
@@ -100,12 +118,15 @@ Formato Problem Details (RFC 9457), `Content-Type: application/problem+json`:
 | `400` | `IDEMPOTENCY_KEY_REQUIRED` | Falta `Idempotency-Key` donde se exige |
 | `401` | `UNAUTHENTICATED` | Sin sesión o sesión vencida |
 | `403` | `FORBIDDEN` | Autenticado, pero sin permiso (ej. portal fuera de su trabajo) |
-| `404` | `NOT_FOUND` | El recurso o la ruta no existe |
+| `404` | `NOT_FOUND` | La ruta no existe (incluye un ID que no es UUID) |
+| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, … | El recurso no existe o fue dado de baja |
 | `405` | `METHOD_NOT_ALLOWED` | Con cabecera `Allow` |
-| `409` | `INVALID_STATE` | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
+| `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
+| `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
 | `412` | `PRECONDITION_FAILED` | `If-Match` ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
-| `415` | `UNSUPPORTED_MEDIA_TYPE` | Tipo de contenido no admitido |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | `Content-Type` distinto del esperado; con cabecera `Accept` |
+| `419` | `CSRF_TOKEN_MISMATCH` | Token CSRF vencido: recargar la página |
 | `422` | `VALIDATION_FAILED` | Campos que no cumplen sus reglas (detalle en `errors`) |
 | `422` | `IDEMPOTENCY_KEY_REUSED` | Misma clave, cuerpo distinto |
 | `428` | `PRECONDITION_REQUIRED` | Falta `If-Match` |
@@ -117,8 +138,12 @@ Formato Problem Details (RFC 9457), `Content-Type: application/problem+json`:
 
 - `X-Correlation-Id`: se reutiliza el del cliente si es un UUID válido, o se
   genera; vuelve en la respuesta y aparece en cada línea de log.
-- `Cache-Control: no-store` en toda la API.
-- `RateLimit-*` (borrador IETF) en endpoints con límite: login y portal.
+- `Cache-Control: no-store` en toda la API (trae datos personales).
+- `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer` y `X-Robots-Tag: noindex` en todo el
+  subdominio.
+- `X-RateLimit-Limit` / `X-RateLimit-Remaining` en endpoints con límite
+  (login y, después, el portal); `Retry-After` en el `429`.
 
 ### Negociación de contenido
 
@@ -129,7 +154,7 @@ El reporte de pagos responde JSON o CSV según `Accept`
 
 | Quién | Cómo |
 |---|---|
-| App interna | Sanctum SPA: `GET /sanctum/csrf-cookie`, luego `POST /api/v1/session` con email y contraseña. Cookie `HttpOnly` + `X-XSRF-TOKEN`. |
+| App interna | Sanctum SPA: `GET /sanctum/csrf-cookie`, luego `POST /api/v1/session` con `email` y `password`. Cookie `HttpOnly` + `X-XSRF-TOKEN`. Credenciales incorrectas → `422` con el error en `email` y el mismo mensaje para correo o contraseña (no revela cuál falló). |
 | Cliente (portal) | `GET /p/{token}` (ruta web) valida el link y crea una sesión de portal acotada a ese trabajo. Los endpoints `/api/v1/portal/*` solo ven ese trabajo. |
 
 ## Endpoints
@@ -144,15 +169,61 @@ El reporte de pagos responde JSON o CSV según `Accept`
 ### Clientes y vehículos
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/customers` | Lista; `q` busca en nombre, teléfono y RFC |
+| `GET` | `/customers` | Lista con `vehicleCount`. `q` busca en nombre, correo, RFC y teléfonos (con o sin formato: `123-45` encuentra `2221234567`). `sort`: `name` (defecto), `createdAt` |
 | `POST` | `/customers` | Alta con ID del servidor |
-| `PUT` | `/customers/{id}` | Alta con UUID del cliente (offline) |
+| `PUT` | `/customers/{id}` | Alta o reemplazo con UUID del cliente (offline). Lo omitido queda vacío. ID de un cliente dado de baja → `409 CUSTOMER_DELETED` |
 | `GET` | `/customers/{id}` | Detalle; `include=vehicles` |
-| `PATCH` | `/customers/{id}` | Actualización parcial |
-| `DELETE` | `/customers/{id}` | Baja; `409` si tiene órdenes abiertas |
-| `GET` | `/vehicles` | Lista; `filter[customerId]`, `q` busca placas, VIN, marca/modelo |
-| `POST` · `PUT` | `/vehicles` · `/vehicles/{id}` | Alta |
-| `GET` · `PATCH` · `DELETE` | `/vehicles/{id}` | Detalle, actualización, baja |
+| `PATCH` | `/customers/{id}` | Merge Patch; el resultado se valida como un alta |
+| `DELETE` | `/customers/{id}` | Baja lógica del cliente **y sus vehículos**, en una transacción. (Con el módulo de órdenes: `409` si tiene órdenes abiertas) |
+| `GET` | `/vehicles` | Lista con `customerName`. `filter[customerId]`; `q` busca placas y VIN (`tnm-12` encuentra `TNM1234`), marca, modelo y clave de pintura. `sort`: `make`, `year`, `createdAt` (defecto `-createdAt`) |
+| `POST` · `PUT` | `/vehicles` · `/vehicles/{id}` | Alta; el dueño (`customerId`) debe ser un cliente activo |
+| `GET` · `PATCH` · `DELETE` | `/vehicles/{id}` | Detalle, actualización, baja. Cambiar `customerId` transfiere el vehículo con su historial |
+
+El servidor normaliza lo que se captura: teléfonos a 10 dígitos (acepta
+`+52`, espacios, guiones y paréntesis), correo en minúsculas, RFC, placas, VIN
+y clave de pintura en mayúsculas y sin separadores.
+
+```json
+{
+  "data": {
+    "id": "0193a6f0-…",
+    "name": "Ana López",
+    "phone": "2221112233",
+    "whatsapp": null,
+    "email": "ana@example.com",
+    "notes": null,
+    "taxId": "LOPA800101AB1",
+    "legalName": "Ana López",
+    "taxRegime": "612",
+    "taxZip": "72580",
+    "cfdiUse": "G03",
+    "vehicleCount": 1,
+    "createdAt": "2026-12-03T10:30:00-06:00",
+    "updatedAt": "2026-12-03T10:30:00-06:00",
+    "vehicles": [
+      {
+        "id": "0193a6f1-…",
+        "customerId": "0193a6f0-…",
+        "customerName": "Ana López",
+        "make": "Nissan",
+        "model": "Versa",
+        "year": 2019,
+        "color": "Gris",
+        "paintCode": "KAD",
+        "plate": "TNM1234",
+        "vin": null,
+        "notes": null,
+        "createdAt": "2026-12-03T10:31:00-06:00",
+        "updatedAt": "2026-12-03T10:31:00-06:00"
+      }
+    ]
+  }
+}
+```
+
+`vehicles` solo aparece con `include=vehicles`. Los datos fiscales van planos
+(`taxId`, `legalName`, `taxRegime`, `taxZip`, `cfdiUse`) y son opcionales: se
+completan cuando el cliente pide factura.
 
 ### Catálogo
 | Método | Ruta | Descripción |
