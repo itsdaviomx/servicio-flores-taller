@@ -172,6 +172,25 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 | `admin` | `/` | App interna, PWA instalable en iPad |
 | `portal` | `/portal` | Cliente desde su celular; ligera, sin login |
 
+### App interna (`resources/js/admin`)
+
+- **Rutas** con React Router (`router.tsx`); Laravel entrega el mismo HTML en
+  todas. Sin sesión, `RequireSession` manda a `/login?next=…`, y `next` solo
+  acepta rutas del mismo origen.
+- **Datos** con TanStack Query. Un `401` en cualquier petición cierra la
+  sesión en la app; solo se reintentan fallas de red y `5xx`.
+- **Cliente HTTP** propio (`shared/api/client.ts`): CSRF de Sanctum (pide un
+  token nuevo ante un `419`) y errores RFC 9457 como `ApiError` con `code`,
+  `fieldErrors` y `correlationId`.
+- **Altas con `PUT` y un UUIDv7 generado en el navegador**, uno por
+  formulario: repetir "Guardar" no duplica, y es el mismo camino que usará el
+  modo offline. **Ediciones con `PATCH`** (JSON Merge Patch) solo con lo que
+  cambió.
+- **Validación en el servidor:** el formulario muestra todos los errores del
+  `422` juntos y enfoca el primero.
+- Búsqueda y orden viven en la URL (`?q=`, `?sort=`): "atrás" y los enlaces
+  conservan la lista.
+
 ## Portal del cliente
 
 1. Desde la app interna se genera un link para una cotización u orden. El token

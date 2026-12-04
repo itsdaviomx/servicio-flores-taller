@@ -154,7 +154,7 @@ El reporte de pagos responde JSON o CSV según `Accept`
 
 | Quién | Cómo |
 |---|---|
-| App interna | Sanctum SPA: `GET /sanctum/csrf-cookie`, luego `POST /api/v1/session` con `email` y `password`. Cookie `HttpOnly` + `X-XSRF-TOKEN`. Credenciales incorrectas → `422` con el error en `email` y el mismo mensaje para correo o contraseña (no revela cuál falló). |
+| App interna | Sanctum SPA: `GET /sanctum/csrf-cookie`, luego `POST /api/v1/session` con `email` y `password`. Cookie `HttpOnly` + `X-XSRF-TOKEN`. Sanctum solo usa la sesión si la petición trae `Origin` o `Referer`; como las páginas son `no-referrer`, el cliente pide cada llamada con `referrerPolicy: 'origin'` (un GET al mismo origen no lleva `Origin`). Credenciales incorrectas → `422` con el error en `email` y el mismo mensaje para correo o contraseña (no revela cuál falló). |
 | Cliente (portal) | `GET /p/{token}` (ruta web) valida el link y crea una sesión de portal acotada a ese trabajo. Los endpoints `/api/v1/portal/*` solo ven ese trabajo. |
 
 ## Endpoints
