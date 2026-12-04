@@ -81,9 +81,11 @@ casos de uso como clases, dependencias por constructor hacia interfaces.
 ```text
 src/                        Namespace Workshop\ — el núcleo, por módulo
 ├── Shared/                 Núcleo compartido. Domain: Money, Quantity, Identifier,
-│                           errores base. Application: paginación, IdGenerator,
+│                           CalendarDate, errores base (VersionConflict…).
+│                           Application: paginación, IdGenerator, Clock,
 │                           TransactionRunner. Infrastructure: Problem Details,
-│                           listados, middleware (correlation id, cabeceras, JSON).
+│                           listados, ETag/If-Match, folios (DocumentSequence),
+│                           middleware (correlation id, cabeceras, JSON).
 ├── Customers/              Clientes y vehículos
 ├── Catalog/                Servicios y precios de referencia
 ├── Quotes/                 Cotizaciones, partidas, decisiones
@@ -144,6 +146,20 @@ flowchart LR
 - **Transiciones de estado en el dominio**: una orden no pasa de `delivered`
   a `paint`; la regla vive en el enum y tiene pruebas unitarias.
 - **Importes calculados en el servidor** con `Money` (centavos enteros).
+- **Entre módulos, por puertos propios.** Cotizaciones necesita saber de
+  quién es un vehículo y si un servicio existe; lo pide con puertos de su
+  `Application` (`VehicleOwners`, `CatalogServices`) que su infraestructura
+  implementa con los repositorios del **dominio** de Clientes y Catálogo.
+  Nunca toca sus modelos Eloquent ni sus tablas para escribir; las lecturas
+  planas (lista y detalle) sí hacen `JOIN` con `customers` y `vehicles`.
+- **Concurrencia optimista en dos capas.** El caso de uso compara la
+  versión de `If-Match` con la leída (`VersionConflict` → `412`), y el
+  repositorio guarda con `UPDATE … WHERE version = ?`: si otra petición ganó
+  entre la lectura y la escritura, también es `412`, nunca un cambio pisado.
+- **"Hoy" es un puerto** (`Clock`), en la zona del taller
+  (`WORKSHOP_TIMEZONE`, defecto `America/Mexico_City`): fechas por defecto y
+  el año del folio no dependen de que el servidor corra en UTC, y las
+  pruebas fijan el día.
 - **Costo asumido**: más archivos (mappers, interfaces) que un Laravel
   tradicional, a cambio de un núcleo que se prueba sin framework ni base.
 
