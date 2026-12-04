@@ -1,0 +1,224 @@
+/**
+ * Cliente de la API v1 (docs/api.md).
+ *
+ * - Sesión por cookie (Sanctum en modo SPA): mismo dominio, sin tokens en JS.
+ * - Escrituras con el token CSRF de la cookie XSRF-TOKEN; si venció (419),
+ *   pide uno nuevo y reintenta una vez.
+ * - PATCH como JSON Merge Patch (RFC 7396).
+ * - Errores RFC 9457 → ApiError, con los errores por campo listos para el
+ *   formulario.
+ */
+
+const BASE_URL = '/api/v1';
+
+export type FieldErrors = Record<string, string[]>;
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export type QueryParams = Record<string, string | number | null | undefined>;
+
+interface RequestOptions {
+    query?: QueryParams | undefined;
+    body?: unknown;
+    signal?: AbortSignal | undefined;
+}
+
+export class ApiError extends Error {
+    readonly status: number;
+    /** Código estable del Problem Details: es lo que el código usa para decidir. */
+    readonly code: string;
+    readonly title: string;
+    readonly detail: string | null;
+    readonly fieldErrors: FieldErrors;
+    /** Para buscar la petición en el log del servidor. */
+    readonly correlationId: string | null;
+
+    constructor(init: {
+        status: number;
+        code: string;
+        title: string;
+        detail?: string | null;
+        fieldErrors?: FieldErrors;
+        correlationId?: string | null;
+    }) {
+        super(init.detail ?? init.title);
+        this.name = 'ApiError';
+        this.status = init.status;
+        this.code = init.code;
+        this.title = init.title;
+        this.detail = init.detail ?? null;
+        this.fieldErrors = init.fieldErrors ?? {};
+        this.correlationId = init.correlationId ?? null;
+    }
+
+    get isNetworkError(): boolean {
+        return this.status === 0;
+    }
+}
+
+export function isApiError(error: unknown, status?: number): error is ApiError {
+    return error instanceof ApiError && (status === undefined || error.status === status);
+}
+
+function readCookie(name: string): string | null {
+    const prefix = `${name}=`;
+    const cookie = document.cookie.split('; ').find((item) => item.startsWith(prefix));
+
+    return cookie === undefined ? null : decodeURIComponent(cookie.slice(prefix.length));
+}
+
+/** Pide la cookie XSRF-TOKEN si aún no existe (o si venció). */
+export async function ensureCsrfCookie(force = false): Promise<void> {
+    if (!force && readCookie('XSRF-TOKEN') !== null) {
+        return;
+    }
+
+    await fetch('/sanctum/csrf-cookie', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+    });
+}
+
+function buildUrl(path: string, query: QueryParams | undefined): string {
+    const params = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(query ?? {})) {
+        if (value !== undefined && value !== null && value !== '') {
+            params.set(key, String(value));
+        }
+    }
+
+    const search = params.toString();
+
+    return `${BASE_URL}${path}${search === '' ? '' : `?${search}`}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function stringOr(value: unknown, fallback: string): string {
+    return typeof value === 'string' ? value : fallback;
+}
+
+function parseFieldErrors(value: unknown): FieldErrors {
+    if (!isRecord(value)) {
+        return {};
+    }
+
+    const errors: FieldErrors = {};
+
+    for (const [field, messages] of Object.entries(value)) {
+        if (Array.isArray(messages)) {
+            errors[field] = messages.filter((message): message is string => typeof message === 'string');
+        }
+    }
+
+    return errors;
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+    const body: unknown = await response.json().catch(() => null);
+
+    if (!isRecord(body)) {
+        return new ApiError({
+            status: response.status,
+            code: `HTTP_${response.status}`,
+            title: 'Error inesperado del servidor',
+        });
+    }
+
+    return new ApiError({
+        status: response.status,
+        code: stringOr(body.code, `HTTP_${response.status}`),
+        title: stringOr(body.title, 'Error inesperado del servidor'),
+        detail: typeof body.detail === 'string' ? body.detail : null,
+        fieldErrors: parseFieldErrors(body.errors),
+        correlationId: typeof body.correlationId === 'string' ? body.correlationId : null,
+    });
+}
+
+async function send(method: Method, path: string, options: RequestOptions, retried = false): Promise<Response> {
+    const writes = method !== 'GET';
+    const headers: Record<string, string> = { Accept: 'application/json' };
+
+    if (writes) {
+        await ensureCsrfCookie();
+        headers['X-XSRF-TOKEN'] = readCookie('XSRF-TOKEN') ?? '';
+    }
+
+    if (options.body !== undefined) {
+        headers['Content-Type'] = method === 'PATCH' ? 'application/merge-patch+json' : 'application/json';
+    }
+
+    let response: Response;
+
+    try {
+        response = await fetch(buildUrl(path, options.query), {
+            method,
+            headers,
+            credentials: 'same-origin',
+            // Sanctum solo usa la sesión si la petición trae Origin o Referer. Un GET
+            // al mismo origen no lleva Origin y la página es `no-referrer`, así que
+            // aquí se manda el Referer con solo el origen (sin ruta ni búsqueda).
+            referrerPolicy: 'origin',
+            body: options.body === undefined ? null : JSON.stringify(options.body),
+            signal: options.signal ?? null,
+        });
+    } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+            throw error;
+        }
+
+        throw new ApiError({
+            status: 0,
+            code: 'NETWORK_ERROR',
+            title: 'Sin conexión con el servidor',
+            detail: 'Revisa el internet e intenta de nuevo.',
+        });
+    }
+
+    // El token CSRF venció (sesión larga en el iPad): uno nuevo y otro intento.
+    if (response.status === 419 && writes && !retried) {
+        await ensureCsrfCookie(true);
+
+        return send(method, path, options, true);
+    }
+
+    return response;
+}
+
+async function request<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
+    const response = await send(method, path, options);
+
+    if (!response.ok) {
+        throw await toApiError(response);
+    }
+
+    if (response.status === 204) {
+        return undefined as T;
+    }
+
+    return (await response.json()) as T;
+}
+
+export const api = {
+    get: <T>(path: string, options?: Omit<RequestOptions, 'body'>) => request<T>('GET', path, options),
+    post: <T>(path: string, body: unknown) => request<T>('POST', path, { body }),
+    put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),
+    /** JSON Merge Patch: solo lo que cambia; `null` borra el valor. */
+    patch: <T>(path: string, changes: Record<string, unknown>) => request<T>('PATCH', path, { body: changes }),
+    delete: (path: string) => request<undefined>('DELETE', path),
+};
+
+/** `{ data: … }` de un recurso individual. */
+export interface Resource<T> {
+    data: T;
+}
+
+/** Colección paginada (docs/api.md). */
+export interface Paginated<T> {
+    data: T[];
+    meta: { currentPage: number; perPage: number; total: number; lastPage: number };
+    links: { first: string; prev: string | null; next: string | null; last: string };
+}
