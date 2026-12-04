@@ -4,14 +4,18 @@ import { buttonClass } from '@/shared/ui/Button';
 
 import { useLogout, useSession } from './session';
 
-// shortLabel: el menú inferior del celular tiene ~75 px por sección.
+// shortLabel: el menú inferior del celular tiene ~75 px por sección y caben
+// cinco; lo que no va ahí (mobile: false) se abre desde Inicio.
 const sections = [
-    { to: '/', label: 'Inicio', shortLabel: 'Inicio', matches: [] },
-    { to: '/cotizaciones', label: 'Cotizaciones', shortLabel: 'Cotizar', matches: [] },
-    { to: '/ordenes', label: 'Órdenes', shortLabel: 'Órdenes', matches: [] },
-    { to: '/clientes', label: 'Clientes', shortLabel: 'Clientes', matches: ['/vehiculos'] },
-    { to: '/colaboradores', label: 'Colaboradores', shortLabel: 'Maestros', matches: [] },
+    { to: '/', label: 'Inicio', shortLabel: 'Inicio', matches: [], mobile: true },
+    { to: '/cotizaciones', label: 'Cotizaciones', shortLabel: 'Cotizar', matches: [], mobile: true },
+    { to: '/ordenes', label: 'Órdenes', shortLabel: 'Órdenes', matches: [], mobile: true },
+    { to: '/clientes', label: 'Clientes', shortLabel: 'Clientes', matches: ['/vehiculos'], mobile: true },
+    { to: '/colaboradores', label: 'Colaboradores', shortLabel: 'Maestros', matches: [], mobile: true },
+    { to: '/catalogo', label: 'Catálogo', shortLabel: 'Catálogo', matches: [], mobile: false },
 ] as const;
+
+const mobileSections = sections.filter((section) => section.mobile);
 
 function isActive(section: (typeof sections)[number], pathname: string): boolean {
     if (section.to === '/') {
@@ -94,7 +98,7 @@ export function AppLayout() {
                 className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
             >
                 <ul className="grid grid-cols-5">
-                    {sections.map((section) => {
+                    {mobileSections.map((section) => {
                         const active = isActive(section, pathname);
 
                         return (

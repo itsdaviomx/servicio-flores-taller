@@ -20,3 +20,24 @@ export function formatDate(iso: string): string {
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
     return `${count} ${count === 1 ? singular : pluralForm}`;
 }
+
+/**
+ * Importe decimal de la API ("1250.00") → "$1,250.00". Se agrupa el texto,
+ * sin pasar por float: el dinero nunca se redondea en el navegador.
+ */
+export function formatMoney(amount: string): string {
+    const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(amount);
+
+    if (match === null) {
+        return amount;
+    }
+
+    const [, sign = '', whole = '', cents = ''] = match;
+
+    return `${sign}$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${cents.padEnd(2, '0')}`;
+}
+
+/** Lo capturado ("$1,250.50") → importe para la API ("1250.50"); el servidor lo valida. */
+export function moneyInput(text: string): string {
+    return text.replace(/[\s$,]/g, '');
+}
