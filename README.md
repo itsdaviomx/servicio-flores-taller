@@ -1,5 +1,7 @@
 # Taller
 
+[![CI](https://github.com/itsdaviomx/servicio-flores-taller/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/itsdaviomx/servicio-flores-taller/actions/workflows/ci.yml)
+
 Sistema de gestión para un taller de hojalatería y pintura: clientes y sus
 vehículos, cotizaciones, órdenes de trabajo, colaboradores externos, cobros y
 un portal donde el cliente sigue su vehículo y acepta o rechaza la cotización.
@@ -63,11 +65,25 @@ npm run build       # TypeScript estricto + build de Vite
 ```
 
 Las pruebas corren por defecto en SQLite en memoria. Contra MySQL, dentro de
-Docker:
+Docker (las dos variables: sin `DB_CONNECTION`, `phpunit.xml` usa SQLite):
 
 ```bash
-docker compose exec -e DB_DATABASE=taller_testing app php artisan test
+docker compose exec -e DB_CONNECTION=mysql -e DB_DATABASE=taller_testing app php artisan test
 ```
+
+## Integración continua
+
+GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) corre en cada push a
+`main`, `develop`, `feature/**`, `release/**` y `hotfix/**`, y en los pull
+requests hacia `main` y `develop`:
+
+| Job | Qué revisa |
+|---|---|
+| Backend | `composer validate`, `composer audit`, Pint, Larastan (nivel máximo) y todas las pruebas contra **MySQL 8.4**, como producción. Sube el reporte JUnit. |
+| Frontend | `npm audit`, TypeScript estricto y build de Vite con Node 24. |
+
+Permisos de solo lectura, una corrida nueva cancela la anterior de la misma
+rama, y las acciones de terceros van fijadas a un commit.
 
 ## Despliegue
 
