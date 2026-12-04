@@ -119,7 +119,7 @@ campo:
 | `401` | `UNAUTHENTICATED` | Sin sesión o sesión vencida |
 | `403` | `FORBIDDEN` | Autenticado, pero sin permiso (ej. portal fuera de su trabajo) |
 | `404` | `NOT_FOUND` | La ruta no existe (incluye un ID que no es UUID) |
-| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, … | El recurso no existe o fue dado de baja |
+| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, … | El recurso no existe o fue dado de baja |
 | `405` | `METHOD_NOT_ALLOWED` | Con cabecera `Allow` |
 | `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
@@ -228,9 +228,16 @@ completan cuando el cliente pide factura.
 ### Catálogo
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/services` | Lista; `filter[active]` |
-| `POST` | `/services` | Alta |
-| `PATCH` · `DELETE` | `/services/{id}` | Actualización, baja |
+| `GET` | `/services` | Lista. `q` busca en nombre y categoría; `filter[active]=true\|false`. `sort`: `category`, `sortOrder`, `name`, `createdAt` (defecto `category,sortOrder,name`, como se ofrece al cotizar) |
+| `POST` | `/services` | Alta con ID del servidor; `active` es opcional (defecto `true`). Sin `PUT`: no se crean offline |
+| `GET` | `/services/{id}` | Detalle |
+| `PATCH` | `/services/{id}` | Actualización parcial; `active: false` lo deja de ofrecer sin darlo de baja |
+| `DELETE` | `/services/{id}` | Baja; las cotizaciones copian descripción y precio, así que no cambian |
+
+Campos: `name` (obligatorio, hasta 120, único entre los vigentes sin distinguir
+mayúsculas), `category` (obligatoria, hasta 50), `referencePrice` (texto
+decimal con IVA, `"1250.00"`, o `null`; de 0 a 99999999.99), `sortOrder`
+(entero de 0 a 9999, defecto 0) y `active` (solo `true` o `false`).
 
 ### Cotizaciones
 | Método | Ruta | Descripción |
