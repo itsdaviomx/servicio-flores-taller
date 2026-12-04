@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig } from 'vite';
 
+// Dentro de Docker, Vite escucha en todas las interfaces del contenedor y el
+// navegador se conecta por localhost (puerto publicado en compose.yaml).
+const inDocker = process.env.VITE_IN_DOCKER === 'true';
+
 export default defineConfig({
     plugins: [
         laravel({
@@ -19,6 +23,7 @@ export default defineConfig({
         },
     },
     server: {
+        ...(inDocker && { host: '0.0.0.0', hmr: { host: 'localhost' } }),
         watch: {
             ignored: ['**/storage/framework/views/**'],
         },
