@@ -1,0 +1,232 @@
+# Arquitectura — Sistema del taller
+
+Sistema de gestión para un taller de hojalatería y pintura: clientes, vehículos,
+cotizaciones, órdenes de trabajo, colaboradores externos, cobros y un portal
+para que el cliente siga su vehículo. Primer cliente real: Servicio Flores.
+
+Toma como referencia de prácticas el proyecto `employee-service` (versionado,
+contrato HTTP estricto, idempotencia, correlation ID, OpenAPI, pruebas por
+capas, CI, Git Flow), adaptadas a Laravel y a hosting compartido.
+
+## Restricciones
+
+| Restricción | Consecuencia |
+|---|---|
+| Costo de infraestructura $0 | HostGator (reseller ya pagado): PHP 8.5 + MySQL. Sin Docker ni servicios administrados en producción. |
+| Un solo usuario interno, en iPad | Sin roles internos. Interfaz táctil, horizontal, instalable (PWA). |
+| Internet del taller inestable; cotizaciones fuera de vez en cuando | v1 en línea. Offline en fase 1.5, ya previsto en IDs y API. |
+| Repositorio público de portafolio | Sin secretos ni datos reales en el repo. Nombre y datos del negocio por configuración. |
+
+## Stack
+
+| Capa | Elección |
+|---|---|
+| Backend | **Laravel 13** (requiere PHP ≥ 8.3; producción en 8.5) |
+| Base de datos | MySQL 8 / MariaDB (la del hosting), `utf8mb4` |
+| Autenticación interna | Laravel Sanctum, modo SPA: cookie de sesión `HttpOnly` + CSRF, mismo dominio |
+| Portal del cliente | Link con token de un solo propósito → sesión acotada a ese trabajo |
+| Frontend | React 19 + TypeScript + Tailwind 4 (Vite), servido por Laravel desde el mismo dominio |
+| Documentación de API | OpenAPI 3.1 generado desde el código (Scramble) + colección Bruno/Postman |
+| Pruebas | Pest (unitarias, de contrato HTTP y de integración con MySQL) |
+| Calidad | Laravel Pint (estilo), Larastan/PHPStan (análisis estático), `composer audit`, `npm audit` |
+| CI | GitHub Actions con MySQL desechable |
+| Despliegue | Build en CI o local → SFTP/rsync al hosting; raíz del subdominio = `public/` |
+
+`composer.json` fija `config.platform.php = 8.5` para que las dependencias se
+resuelvan para producción aunque el equipo local tenga una versión más nueva.
+
+## Vista general
+
+```mermaid
+flowchart LR
+    ipad([iPad · app interna]) --> spa[SPA interna]
+    cliente([Cliente · celular]) --> portal[Portal del cliente]
+    spa -->|/api/v1 · cookie Sanctum| api
+    portal -->|/api/v1/portal · cookie de portal| api
+    subgraph hosting [HostGator · taller.servicioflores.com]
+        api[Laravel · API v1] --> db[(MySQL)]
+        api --> files[Fotos privadas<br/>fuera de public/]
+    end
+    db --> backup[Respaldo diario<br/>fuera del hosting]
+    files --> backup
+```
+
+Una sola aplicación Laravel sirve la API y los archivos estáticos de las dos
+interfaces. Al compartir dominio, la autenticación usa cookies (sin tokens en
+`localStorage`) y no hace falta CORS.
+
+## Monolito modular, no microservicios
+
+Una sola aplicación desplegable, dividida en **módulos** (bounded contexts)
+con fronteras estrictas. Microservicios no aplican aquí:
+
+- El hosting compartido no corre varios servicios, contenedores ni procesos
+  permanentes.
+- Convertir una cotización en orden y registrar el anticipo es **una sola
+  transacción**; repartida entre servicios exigiría sagas y consistencia
+  eventual para un sistema de un usuario.
+- Cada servicio extra es otro despliegue, otra base y otra red que puede
+  fallar, sin beneficio de escala.
+
+Las fronteras se mantienen como si fueran servicios: un módulo solo habla con
+otro a través de su capa de aplicación, nunca toca su infraestructura ni sus
+tablas. Si un módulo algún día necesita vivir aparte, se extrae sin reescribir
+el dominio. Las pruebas de arquitectura lo hacen cumplir.
+
+## Arquitectura hexagonal
+
+Puertos y adaptadores, con POO: entidades y value objects con comportamiento,
+casos de uso como clases, dependencias por constructor hacia interfaces.
+
+```text
+src/                        Namespace Workshop\ — el núcleo, por módulo
+├── Shared/                 Money, Quantity, DomainError, Clock, IdGenerator…
+├── Customers/              Clientes y vehículos
+├── Catalog/                Servicios y precios de referencia
+├── Quotes/                 Cotizaciones, partidas, decisiones
+├── WorkOrders/             Órdenes, etapas, fotos
+├── Collaborators/          Colaboradores y asignaciones
+├── Payments/               Pagos, saldos, export para la contadora
+└── Portal/                 Links y vista pública del cliente
+
+Cada módulo:
+├── Domain/                 PHP puro: entidades, value objects, enums de estado,
+│                           reglas e interfaces de repositorio (puertos de salida).
+├── Application/            Un caso de uso por clase (CreateQuote, DecideQuote,
+│                           ConvertQuoteToWorkOrder, RecordPayment…), comandos
+│                           de entrada y DTOs de salida. Solo conoce puertos.
+└── Infrastructure/
+    ├── Persistence/        Modelos Eloquent + repositorios que implementan los
+    │                       puertos + mappers modelo ↔ entidad.
+    └── Http/V1/            Controladores, FormRequests y Resources (adaptadores
+                            de entrada).
+
+app/                        Solo "pegamento" de Laravel: providers que enlazan
+                            puertos con adaptadores, middleware transversal
+                            (CorrelationId, Idempotency, SecurityHeaders) y el
+                            manejador de errores RFC 9457.
+```
+
+```mermaid
+flowchart LR
+    http[Http/V1<br/>controladores] --> app[Application<br/>casos de uso]
+    app --> domain[Domain<br/>entidades · reglas]
+    app --> port{{Puertos<br/>QuoteRepository<br/>TransactionRunner<br/>Clock}}
+    persistence[Persistence<br/>Eloquent] -. implementa .-> port
+    persistence --> db[(MySQL)]
+```
+
+**Reglas que se comprueban en cada corrida de pruebas** (Pest `arch()`):
+
+- `Domain` no usa Laravel, Eloquent ni otras capas.
+- `Application` no usa Laravel ni la infraestructura.
+- Un módulo nunca usa la infraestructura de otro.
+- Todo `src/` declara `strict_types`; las clases del dominio son `final`.
+
+**Decisiones:**
+
+- **Escrituras por el dominio, lecturas directas.** Lo que cambia el negocio
+  pasa por entidad + caso de uso. Los listados paginados y el dashboard usan
+  puertos de consulta que devuelven DTOs de lectura, sin reconstruir entidades
+  (CQRS ligero): menos mapeo donde no hay reglas que proteger.
+- **La transacción es un puerto** (`TransactionRunner`), como en
+  `employee-service`: el caso de uso pide atomicidad sin depender de Laravel.
+- **Transiciones de estado en el dominio**: una orden no pasa de `delivered`
+  a `paint`; la regla vive en el enum y tiene pruebas unitarias.
+- **Importes calculados en el servidor** con `Money` (centavos enteros).
+- **Costo asumido**: más archivos (mappers, interfaces) que un Laravel
+  tradicional, a cambio de un núcleo que se prueba sin framework ni base.
+
+## Interfaz responsiva
+
+Pensada primero para iPad, pero funciona en celular y computadora:
+
+| Pantalla | Navegación | Contenido |
+|---|---|---|
+| Celular (< 768 px) | Menú fijo abajo | Una columna |
+| iPad (768–1279 px) | Barra lateral | Lista y detalle lado a lado en horizontal |
+| Computadora (≥ 1280 px) | Barra lateral | Lista y detalle con más espacio |
+
+Botones de al menos 44 px de alto (táctiles) y respeto del área segura del
+iPad y del iPhone. El portal del cliente se diseña primero para celular.
+
+## Frontend
+
+**React 19 + TypeScript (modo estricto) + Tailwind CSS 4**, compilado con
+Vite y servido por Laravel.
+
+Dos entradas de Vite, para que el cliente no descargue la app interna:
+
+| Entrada | Ruta | Para |
+|---|---|---|
+| `admin` | `/` | App interna, PWA instalable en iPad |
+| `portal` | `/portal` | Cliente desde su celular; ligera, sin login |
+
+## Portal del cliente
+
+1. Desde la app interna se genera un link para una cotización u orden. El token
+   (256 bits aleatorios) se muestra **una sola vez**; en la base se guarda solo
+   su hash SHA-256.
+2. El cliente abre `https://taller.servicioflores.com/p/{token}`. El servidor
+   valida el hash, crea una sesión de portal acotada a ese trabajo (cookie
+   `HttpOnly`, `SameSite=Lax`) y redirige a `/portal`. El token deja de estar
+   en la barra de direcciones.
+3. El portal muestra etapa, fechas de recepción y entrega estimada, la
+   cotización y las fotos marcadas como visibles.
+4. El cliente puede aceptar o rechazar la cotización. La decisión incluye la
+   versión que vio (`If-Match`): si la cotización cambió mientras tanto, se
+   rechaza con `412` y el portal le muestra la versión nueva.
+5. Cada decisión guarda fecha, IP y navegador como evidencia, y te llega un
+   correo.
+
+**Qué no ve el cliente:** colaboradores externos, costos internos, notas
+internas, la bitácora, fotos no marcadas como visibles. El portal traduce los
+estados internos a etiquetas públicas ("En hojalatería", "Esperando
+material").
+
+Los links se pueden revocar y vencen 30 días después de entregar el vehículo.
+
+## Colaboradores externos
+
+Otros talleres o maestros a quienes se manda parte de un trabajo. No tienen
+acceso al sistema. Una **asignación** registra qué se les mandó, cuánto se
+acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app responde
+"¿dónde está cada carro?": en el taller o con qué maestro.
+
+## Seguridad
+
+- HTTPS obligatorio (AutoSSL) y HSTS.
+- Contraseña con hash (bcrypt/argon2), login con límite de intentos.
+- CSRF en todas las peticiones con cookie; `SameSite=Lax`.
+- Fotos fuera de `public/`, servidas solo tras autorizar (interna o portal).
+- Cabeceras: CSP, `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Cache-Control: no-store` en la API.
+- `X-Robots-Tag: noindex` en todo el subdominio.
+- Logs sin cuerpos, query strings ni tokens; saltos de línea neutralizados.
+- Errores sin detalles internos; el `500` solo da el correlation ID.
+- Secretos solo en `.env` del servidor. El repo trae `.env.example`.
+- Seeders con datos falsos (Faker); nunca datos reales de clientes en el repo.
+
+## Repositorio y flujo de trabajo
+
+- **Git Flow**: `main` (releases con etiqueta `vX.Y.Z`), `develop`,
+  `feature/*`, `release/*`, `hotfix/*`; merge `--no-ff`.
+- **Conventional Commits**, commits atómicos.
+- **CI** en cada push y PR: Pint, Larastan, `composer audit`, pruebas contra
+  MySQL desechable con las migraciones reales, build del frontend.
+- **CD** (si el hosting permite SSH): al etiquetar una versión, CI construye y
+  sube por rsync, corre `php artisan migrate --force` y limpia cachés.
+- **README** con decisiones y limitaciones, como en `employee-service`.
+
+## Fases
+
+| Fase | Alcance |
+|---|---|
+| 1 | Clientes, vehículos, catálogo, cotizaciones, órdenes con estados, colaboradores y asignaciones, fotos, pagos, portal del cliente (consulta + aceptar/rechazar), export para la contadora, bitácora, PWA instalable |
+| 1.5 | Offline en iPad: cliente, vehículo, cotización y fotos en IndexedDB con sincronización |
+| 2 | Gastos por trabajo y pagos a colaboradores, agenda, reportes, aseguradoras |
+
+## Pendiente
+
+- Si el hosting tiene **SSH** (migraciones y CD automático).
+- SMTP del hosting para los correos de aceptación/rechazo.

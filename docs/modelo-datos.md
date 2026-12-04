@@ -1,0 +1,332 @@
+# Modelo de datos — fase 1
+
+Base MySQL 8 / MariaDB, `utf8mb4`. Tablas y columnas en inglés `snake_case`
+(convención de Laravel); la API las expone en `camelCase` (ver
+[api.md](api.md)). La interfaz y la documentación van en español.
+
+## Principios
+
+1. **UUID como clave** en lo que se podrá crear offline (fase 1.5): clientes,
+   vehículos, cotizaciones, partidas, fotos. Se generan en el dispositivo y
+   nunca chocan con el servidor. En Laravel: `HasUuids` (UUID ordenados).
+2. **El folio lo asigna el servidor** (`COT-2026-0001`, `ORD-2026-0001`).
+3. **Las partidas copian descripción y precio**: cambiar el catálogo no altera
+   cotizaciones ni órdenes anteriores.
+4. **Dinero en `DECIMAL(10,2)`**, nunca `FLOAT`.
+5. **Totales guardados** y recalculados por el backend al cambiar partidas.
+6. **`version`** en cotizaciones y órdenes para concurrencia optimista (`ETag`).
+7. **Borrado lógico** (`deleted_at`) en todo lo que tiene historial.
+8. **Bitácora** para precios, pagos, estados, asignaciones y cancelaciones.
+
+## Diagrama
+
+```mermaid
+erDiagram
+    customers ||--o{ vehicles : tiene
+    customers ||--o{ quotes : recibe
+    vehicles ||--o{ quotes : ""
+    quotes ||--|{ quote_items : contiene
+    quotes ||--o{ quote_decisions : ""
+    quotes ||--o| work_orders : "se convierte en"
+    vehicles ||--o{ work_orders : ""
+    work_orders ||--|{ work_order_items : contiene
+    work_orders ||--o{ work_order_status_changes : historial
+    work_orders ||--o{ payments : ""
+    work_orders ||--o{ assignments : ""
+    collaborators ||--o{ assignments : recibe
+    assignments }o--o{ work_order_items : cubre
+    vehicles ||--o{ photos : ""
+    services ||--o{ quote_items : "referencia"
+    quotes ||--o{ portal_links : ""
+    work_orders ||--o{ portal_links : ""
+```
+
+## Tablas
+
+### `customers`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| name | varchar(150) | obligatorio |
+| phone | varchar(20) null | |
+| whatsapp | varchar(20) null | formato `52…` para wa.me |
+| email | varchar(150) null | para avisos del portal |
+| notes | text null | |
+| tax_id | varchar(13) null | RFC; datos fiscales opcionales |
+| legal_name | varchar(200) null | razón social |
+| tax_regime | varchar(3) null | clave SAT (ej. 612) |
+| tax_zip | varchar(5) null | CP fiscal |
+| cfdi_use | varchar(4) null | clave SAT (ej. G03) |
+| timestamps, deleted_at | | |
+
+Índices: `name`, `phone`, `whatsapp`, `tax_id`.
+
+### `vehicles`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| customer_id | uuid FK | dueño actual |
+| make | varchar(50) | marca |
+| model | varchar(80) | |
+| year | smallint null | |
+| color | varchar(50) null | |
+| paint_code | varchar(30) null | clave para igualación de color |
+| plate | varchar(15) null | índice |
+| vin | varchar(17) null | número de serie |
+| notes | text null | |
+| timestamps, deleted_at | | |
+
+### `services` (catálogo)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | bigint PK | no se crea offline |
+| name | varchar(120) | |
+| category | varchar(50) | hojalatería, pintura, pulido… |
+| reference_price | decimal(10,2) null | sugerido, editable en cada partida |
+| active | boolean | |
+| sort_order | smallint | |
+| timestamps | | |
+
+### `quotes`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| number | varchar(20) null, unique | folio del servidor |
+| customer_id, vehicle_id | uuid FK | cliente copiado al cotizar |
+| status | enum | `draft`, `sent`, `accepted`, `rejected`, `expired` |
+| issued_on | date | |
+| valid_until | date null | |
+| subtotal, discount, total | decimal(10,2) | descuento en monto |
+| notes | text null | visibles al cliente |
+| internal_notes | text null | nunca en el portal |
+| version | int unsigned | concurrencia optimista |
+| sent_at, decided_at | datetime null | |
+| timestamps, deleted_at | | |
+
+### `quote_items`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| quote_id | uuid FK | cascade |
+| service_id | bigint FK null | referencia; puede ser partida libre |
+| description | varchar(255) | **copiada** |
+| quantity | decimal(8,2) | |
+| unit_price | decimal(10,2) | **copiado** y editable |
+| amount | decimal(10,2) | calculado |
+| position | smallint | |
+
+### `quote_decisions` (evidencia)
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| quote_id | uuid FK | |
+| quote_version | int unsigned | la versión exacta que se aceptó o rechazó |
+| decision | enum | `accepted`, `rejected` |
+| channel | enum | `portal`, `in_person` |
+| reason | varchar(255) null | motivo del rechazo |
+| ip, user_agent | varchar null | solo cuando viene del portal |
+| decided_at | datetime | |
+
+### `work_orders`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| number | varchar(20) unique | folio |
+| quote_id | uuid FK null, unique | una cotización → máximo una orden |
+| customer_id, vehicle_id | uuid FK | |
+| status | enum | `received`, `bodywork`, `prep`, `paint`, `finishing`, `ready`, `delivered`, `cancelled` |
+| hold_reason | enum null | `parts`, `authorization`; se combina con el estado |
+| received_at | datetime | |
+| promised_on | date null | entrega estimada (visible al cliente) |
+| delivered_at | datetime null | |
+| mileage | int unsigned null | |
+| fuel_eighths | tinyint null | 0–8 |
+| existing_damage | text null | |
+| belongings | text null | objetos y accesorios recibidos |
+| subtotal, discount, total | decimal(10,2) | |
+| notes | text null | |
+| version | int unsigned | |
+| timestamps, deleted_at | | |
+
+Al convertir una cotización se **copian** sus partidas a `work_order_items`:
+durante el trabajo pueden agregarse cosas sin alterar lo cotizado.
+
+**Transiciones**: un trabajo no pasa por todas las etapas (un pulido va de
+`received` a `finishing`). Se permite avanzar a cualquier etapa posterior;
+regresar exige nota (retrabajo). `delivered` y `cancelled` son finales. Las
+reglas viven en el enum del dominio, con pruebas unitarias.
+
+### `work_order_items`
+Igual que `quote_items`, con `work_order_id`.
+
+### `work_order_status_changes`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | bigint PK | |
+| work_order_id | uuid FK | |
+| from_status, to_status | varchar(20) | |
+| hold_reason | varchar(20) null | |
+| note | varchar(255) null | |
+| visible_to_customer | boolean | la nota aparece en el portal |
+| user_id | bigint FK null | |
+| created_at | datetime | |
+
+### `collaborators`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| workshop_name | varchar(150) null | nombre del taller |
+| contact_name | varchar(150) | nombre del maestro |
+| specialty | varchar(50) | hojalatería, pintura, mecánica, tapicería, cristales, otro |
+| phone | varchar(20) null | |
+| whatsapp | varchar(20) null | |
+| address | varchar(255) null | |
+| maps_url | varchar(500) null | link de Google Maps |
+| notes | text null | |
+| active | boolean | |
+| timestamps, deleted_at | | |
+
+### `assignments`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| work_order_id | uuid FK | |
+| collaborator_id | uuid FK | |
+| scope | varchar(255) | qué se le mandó a hacer |
+| agreed_cost | decimal(10,2) null | lo que se le pagará (costo interno) |
+| vehicle_location | enum | `collaborator_shop` (el carro salió), `our_shop` (el maestro vino) |
+| status | enum | `open`, `done`, `cancelled` |
+| sent_at | datetime | |
+| expected_back_on | date null | |
+| returned_at | datetime null | |
+| notes | text null | |
+| timestamps | | |
+
+`assignment_items` (pivote `assignment_id`, `work_order_item_id`) liga, si se
+quiere, qué partidas cubre.
+
+**Ubicación del vehículo** (derivada, no guardada): si la orden tiene una
+asignación `open` con `vehicle_location = collaborator_shop`, el carro está
+con ese colaborador; si no, en el taller.
+
+### `payments`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| work_order_id | uuid FK | |
+| paid_at | datetime | |
+| amount | decimal(10,2) | > 0 |
+| method | enum | `cash`, `transfer`, `card` |
+| is_deposit | boolean | anticipo |
+| invoiced | boolean | para la contadora |
+| invoice_number | varchar(40) null | folio o UUID del CFDI |
+| notes | varchar(255) null | |
+| timestamps, deleted_at | | cancelar = borrado lógico + bitácora |
+
+Saldo = `work_orders.total − SUM(payments.amount)` de pagos no cancelados.
+
+### `photos`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| vehicle_id | uuid FK | siempre ligada al carro |
+| work_order_id, quote_id | uuid FK null | |
+| kind | enum | `intake`, `progress`, `delivery`, `quote` |
+| path | varchar(255) | fuera de `public/` |
+| width, height | smallint | |
+| bytes | int unsigned | |
+| visible_to_customer | boolean | por defecto `false` |
+| taken_at | datetime | |
+| timestamps | | |
+
+### `portal_links`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | |
+| token_hash | char(64) unique | SHA-256 del token; el token nunca se guarda |
+| quote_id, work_order_id | uuid FK null | al menos uno |
+| expires_at | datetime null | 30 días después de entregar |
+| revoked_at | datetime null | |
+| last_used_at | datetime null | |
+| created_at | datetime | |
+
+Si la cotización se convierte en orden, el mismo link muestra la orden.
+
+### `audit_logs`
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | bigint PK | |
+| user_id | bigint FK null | `null` = acción desde el portal |
+| entity | varchar(40) | `payment`, `work_order`, `quote`… |
+| entity_id | varchar(36) | |
+| action | varchar(40) | `created`, `price_changed`, `cancelled`… |
+| changes | json null | antes / después |
+| correlation_id | char(36) null | liga con los logs |
+| created_at | datetime | |
+
+### `idempotency_keys`
+| Columna | Tipo | Notas |
+|---|---|---|
+| key | char(36) | UUID del cliente |
+| scope | varchar(60) | usuario o sesión de portal |
+| method, path | varchar | |
+| request_hash | char(64) | SHA-256 del cuerpo |
+| response_status | smallint | |
+| response_body | json | |
+| created_at | datetime | se purga a las 24 h (tarea programada) |
+
+PK compuesta (`scope`, `key`).
+
+### `number_sequences`
+| Columna | Tipo | Notas |
+|---|---|---|
+| series | varchar(10) | `COT`, `ORD` |
+| year | smallint | se reinicia cada año |
+| last_value | int unsigned | se incrementa con `SELECT … FOR UPDATE` en la misma transacción |
+
+PK compuesta (`series`, `year`). Más las tablas estándar de Laravel: `users`,
+`sessions`, `cache`, `jobs`.
+
+## Etiquetas del portal
+
+| Estado interno | Lo que ve el cliente |
+|---|---|
+| `received` | Recibido |
+| `bodywork` | En hojalatería |
+| `prep` | En preparación |
+| `paint` | En pintura |
+| `finishing` | Pulido y detalles |
+| `ready` | Listo para entregar |
+| `delivered` | Entregado |
+| `hold_reason = parts` | Esperando material |
+| `hold_reason = authorization` | Esperando tu autorización |
+
+Una asignación a un colaborador **no se muestra**: el cliente ve la etapa.
+
+## IVA
+
+**Todos los precios incluyen IVA.** Partidas, totales, pagos y saldos se
+capturan y guardan con IVA incluido; es lo que el cliente ve y paga. No hay
+columnas de IVA en las tablas.
+
+El desglose se calcula solo donde se necesita (export para la contadora y,
+si se pide, la vista impresa de la cotización):
+
+- `base = round(total / (1 + tasa), 2)`
+- `iva = total − base` (así base + IVA siempre suman exactamente el total)
+
+La tasa es configuración (`TAX_RATE=0.16`, la general en Puebla), no una
+constante en el código. El cálculo vive en el dominio (`Shared`) con `Money`
+y tiene pruebas, incluidos los redondeos.
+
+## Export para la contadora
+
+Pagos no cancelados del mes, unidos a orden, cliente y vehículo: fecha, folio,
+cliente, RFC, concepto, método, monto (con IVA), base, IVA, anticipo,
+facturado y folio de factura.
+`GET /api/v1/reports/payments?month=…` con `Accept: text/csv`.
+
+## Pendiente
+
+- **Cambio de dueño de un vehículo**: se edita `customer_id`; las cotizaciones
+  y órdenes conservan el cliente original.
