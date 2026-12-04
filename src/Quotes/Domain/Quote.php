@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Workshop\Quotes\Domain;
+
+use Workshop\Catalog\Domain\ServiceId;
+use Workshop\Customers\Domain\CustomerId;
+use Workshop\Customers\Domain\VehicleId;
+use Workshop\Shared\Domain\InvalidValue;
+use Workshop\Shared\Domain\VersionConflict;
+
+/**
+ * Cotización de un vehículo: partidas, condiciones y totales calculados.
+ *
+ * El cliente se copia del dueño del vehículo al cotizar: si el vehículo
+ * cambia de dueño después, la cotización conserva a quien se le hizo.
+ * `version` sube con cada cambio guardado (concurrencia optimista).
+ */
+final class Quote
+{
+    public const MAX_ITEMS = 100;
+
+    /** @param  list<QuoteItem>  $items */
+    private function __construct(
+        private readonly QuoteId $id,
+        private readonly QuoteNumber $number,
+        private readonly CustomerId $customerId,
+        private readonly VehicleId $vehicleId,
+        private QuoteStatus $status,
+        private QuoteTerms $terms,
+        private array $items,
+        private QuoteTotals $totals,
+        private readonly int $version,
+    ) {}
+
+    /** @param  list<QuoteItem>  $items */
+    public static function draft(
+        QuoteId $id,
+        QuoteNumber $number,
+        CustomerId $customerId,
+        VehicleId $vehicleId,
+        QuoteTerms $terms,
+        array $items,
+    ): self {
+        $items = self::checkedItems($items);
+
+        return new self($id, $number, $customerId, $vehicleId, QuoteStatus::Draft, $terms, $items, self::totalsFor($items, $terms), 1);
+    }
+
+    /**
+     * Reconstrucción desde la persistencia.
+     *
+     * @param  list<QuoteItem>  $items
+     */
+    public static function restore(
+        QuoteId $id,
+        QuoteNumber $number,
+        CustomerId $customerId,
+        VehicleId $vehicleId,
+        QuoteStatus $status,
+        QuoteTerms $terms,
+        array $items,
+        int $version,
+    ): self {
+        return new self($id, $number, $customerId, $vehicleId, $status, $terms, $items, self::totalsFor($items, $terms), $version);
+    }
+
+    /**
+     * @param  list<QuoteItem>  $items
+     * @return list<QuoteItem>
+     */
+    public static function checkedItems(array $items): array
+    {
+        self::checkItemCount(count($items));
+
+        return $items;
+    }
+
+    public static function checkItemCount(int $count): int
+    {
+        if ($count > self::MAX_ITEMS) {
+            throw InvalidValue::because(sprintf('Una cotización admite hasta %d partidas.', self::MAX_ITEMS));
+        }
+
+        return $count;
+    }
+
+    public function changeTerms(QuoteTerms $terms): void
+    {
+        $this->ensureChangesAllowed();
+        $this->totals = self::totalsFor($this->items, $terms);
+        $this->terms = $terms;
+    }
+
+    /** @param  list<QuoteItem>  $items */
+    public function replaceItems(array $items): void
+    {
+        $this->ensureChangesAllowed();
+        $items = self::checkedItems($items);
+        $this->totals = self::totalsFor($items, $this->terms);
+        $this->items = $items;
+    }
+
+    public function ensureVersion(int $expected): void
+    {
+        if ($expected !== $this->version) {
+            throw VersionConflict::on('La cotización', $expected, $this->version);
+        }
+    }
+
+    public function ensureChangesAllowed(): void
+    {
+        if (! $this->status->allowsChanges()) {
+            throw QuoteConflict::locked($this->status);
+        }
+    }
+
+    public function ensureDeletable(): void
+    {
+        if (! $this->status->allowsDeletion()) {
+            throw QuoteConflict::notDraft($this->status);
+        }
+    }
+
+    /**
+     * Mismo contenido que un alta: así un PUT repetido (red inestable) se
+     * reconoce como la misma petición.
+     *
+     * @param  list<QuoteItem>  $items
+     */
+    public function matches(VehicleId $vehicleId, QuoteTerms $terms, array $items): bool
+    {
+        if (! $this->vehicleId->equals($vehicleId) || ! $this->terms->equals($terms) || count($items) !== count($this->items)) {
+            return false;
+        }
+
+        foreach ($this->items as $position => $item) {
+            if (! isset($items[$position]) || ! $item->equals($items[$position])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @return list<ServiceId> servicios que ya referencian sus partidas */
+    public function serviceIds(): array
+    {
+        return array_values(array_filter(array_map(fn (QuoteItem $item): ?ServiceId => $item->serviceId, $this->items)));
+    }
+
+    public function id(): QuoteId
+    {
+        return $this->id;
+    }
+
+    public function number(): QuoteNumber
+    {
+        return $this->number;
+    }
+
+    public function customerId(): CustomerId
+    {
+        return $this->customerId;
+    }
+
+    public function vehicleId(): VehicleId
+    {
+        return $this->vehicleId;
+    }
+
+    public function status(): QuoteStatus
+    {
+        return $this->status;
+    }
+
+    public function terms(): QuoteTerms
+    {
+        return $this->terms;
+    }
+
+    /** @return list<QuoteItem> */
+    public function items(): array
+    {
+        return $this->items;
+    }
+
+    public function totals(): QuoteTotals
+    {
+        return $this->totals;
+    }
+
+    /** Versión con la que se leyó. */
+    public function version(): int
+    {
+        return $this->version;
+    }
+
+    /** @param  list<QuoteItem>  $items */
+    private static function totalsFor(array $items, QuoteTerms $terms): QuoteTotals
+    {
+        return new QuoteTotals(QuoteTotals::subtotalOf($items), $terms->discount);
+    }
+}

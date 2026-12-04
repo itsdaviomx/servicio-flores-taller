@@ -14,6 +14,7 @@ use Workshop\Shared\Infrastructure\Http\InvalidRequestBody;
 use Workshop\Shared\Infrastructure\Http\Middleware\AddSecurityHeaders;
 use Workshop\Shared\Infrastructure\Http\Middleware\AssignCorrelationId;
 use Workshop\Shared\Infrastructure\Http\Middleware\RequireJsonBody;
+use Workshop\Shared\Infrastructure\Http\PreconditionFailure;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -38,6 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
             InvalidInput::class,
             InvalidQueryParameter::class,
             InvalidRequestBody::class,
+            PreconditionFailure::class,
         ]);
 
         $exceptions->shouldRenderJsonWhen(

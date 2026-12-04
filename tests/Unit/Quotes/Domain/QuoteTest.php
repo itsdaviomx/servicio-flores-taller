@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+use Tests\Support\Ids;
+use Workshop\Catalog\Domain\ServiceId;
+use Workshop\Customers\Domain\CustomerId;
+use Workshop\Customers\Domain\VehicleId;
+use Workshop\Quotes\Domain\Quote;
+use Workshop\Quotes\Domain\QuoteConflict;
+use Workshop\Quotes\Domain\QuoteId;
+use Workshop\Quotes\Domain\QuoteItem;
+use Workshop\Quotes\Domain\QuoteNumber;
+use Workshop\Quotes\Domain\QuoteStatus;
+use Workshop\Quotes\Domain\QuoteTerms;
+use Workshop\Quotes\Domain\QuoteTotals;
+use Workshop\Shared\Domain\CalendarDate;
+use Workshop\Shared\Domain\InvalidValue;
+use Workshop\Shared\Domain\Money;
+use Workshop\Shared\Domain\Quantity;
+use Workshop\Shared\Domain\VersionConflict;
+
+function item(string $price, string $quantity = '1', string $description = 'Pintura de cofre', ?string $service = null): QuoteItem
+{
+    return new QuoteItem(
+        $service === null ? null : ServiceId::fromString($service),
+        $description,
+        Quantity::fromDecimal($quantity),
+        Money::fromDecimal($price),
+    );
+}
+
+function terms(string $discount = '0', string $issuedOn = '2026-12-04', ?string $validUntil = null): QuoteTerms
+{
+    return new QuoteTerms(
+        CalendarDate::fromString($issuedOn),
+        $validUntil === null ? null : CalendarDate::fromString($validUntil),
+        Money::fromDecimal($discount),
+    );
+}
+
+/** @param  list<QuoteItem>  $items */
+function draftQuote(array $items = [], ?QuoteTerms $terms = null): Quote
+{
+    return Quote::draft(
+        QuoteId::fromString(Ids::QUOTE),
+        QuoteNumber::forSequence(2026, 1),
+        CustomerId::fromString(Ids::JUAN),
+        VehicleId::fromString(Ids::VERSA),
+        $terms ?? terms(),
+        $items,
+    );
+}
+
+/** @param  list<QuoteItem>  $items */
+function quoteIn(QuoteStatus $status, array $items = []): Quote
+{
+    return Quote::restore(
+        QuoteId::fromString(Ids::QUOTE),
+        QuoteNumber::forSequence(2026, 1),
+        CustomerId::fromString(Ids::JUAN),
+        VehicleId::fromString(Ids::VERSA),
+        $status,
+        terms(),
+        $items,
+        3,
+    );
+}
+
+describe('partidas', function () {
+    it('calculan su importe: precio × cantidad, redondeado al centavo', function (string $price, string $quantity, string $amount) {
+        expect(item($price, $quantity)->amount->toDecimal())->toBe($amount);
+    })->with([
+        ['1250.00', '1', '1250.00'],
+        ['850.00', '2', '1700.00'],
+        ['333.33', '1.5', '500.00'],
+        ['0.00', '3', '0.00'],
+    ]);
+
+    it('sin cantidad cuentan 1 y exigen descripción y precio', function () {
+        expect(QuoteItem::quantity(null)->toDecimal())->toBe('1.00')
+            ->and(QuoteItem::quantity(' ')->toDecimal())->toBe('1.00')
+            ->and(fn () => QuoteItem::description('  '))->toThrow(InvalidValue::class, 'Falta la descripción.')
+            ->and(fn () => QuoteItem::unitPrice(''))->toThrow(InvalidValue::class, 'Falta el precio.');
+    });
+
+    it('rechazan precios negativos y importes que no caben en la columna', function () {
+        expect(fn () => item('-1'))->toThrow(InvalidValue::class, 'El precio no puede ser negativo.')
+            ->and(fn () => item('99999999.99', '2'))->toThrow(InvalidValue::class, 'El importe (precio × cantidad) supera 99999999.99.')
+            ->and(fn () => QuoteItem::unitPrice('100000000.00'))->toThrow(InvalidValue::class, 'El precio admite hasta 99999999.99.');
+    });
+
+    it('se comparan por servicio, descripción, cantidad y precio', function () {
+        expect(item('100', '1')->equals(item('100.00', '1.00')))->toBeTrue()
+            ->and(item('100')->equals(item('100', service: Ids::PULIDO)))->toBeFalse()
+            ->and(item('100')->equals(item('100', '2')))->toBeFalse()
+            ->and(item('100')->equals(item('100', description: 'Otra')))->toBeFalse();
+    });
+});
+
+describe('condiciones', function () {
+    it('la vigencia no puede ser anterior a la fecha', function () {
+        expect(fn () => terms(issuedOn: '2026-12-04', validUntil: '2026-12-03'))
+            ->toThrow(InvalidValue::class, 'La vigencia no puede ser anterior a la fecha de la cotización.')
+            ->and(terms(issuedOn: '2026-12-04', validUntil: '2026-12-04')->validUntil?->toString())->toBe('2026-12-04');
+    });
+
+    it('el descuento es un monto no negativo; sin descuento, 0', function () {
+        expect(QuoteTerms::discount(null)->toDecimal())->toBe('0.00')
+            ->and(fn () => QuoteTerms::discount('-1'))->toThrow(InvalidValue::class, 'El descuento no puede ser negativo.');
+    });
+});
+
+describe('totales', function () {
+    it('el subtotal suma las partidas y el total resta el descuento', function () {
+        $quote = draftQuote([item('1250.00'), item('850.00', '2')], terms(discount: '200'));
+
+        expect($quote->totals()->subtotal->toDecimal())->toBe('2950.00')
+            ->and($quote->totals()->discount->toDecimal())->toBe('200.00')
+            ->and($quote->totals()->total->toDecimal())->toBe('2750.00');
+    });
+
+    it('el descuento no puede rebasar el subtotal', function () {
+        expect(fn () => draftQuote([item('100')], terms(discount: '100.01')))
+            ->toThrow(InvalidValue::class, 'El descuento (100.01) no puede ser mayor que el subtotal (100.00).');
+    });
+
+    it('la suma de las partidas debe caber en la columna', function () {
+        expect(fn () => QuoteTotals::subtotalOf([item('99999999.99'), item('0.01')]))
+            ->toThrow(InvalidValue::class, 'La suma de las partidas supera 99999999.99.');
+    });
+});
+
+describe('ciclo de la cotización', function () {
+    it('nace como borrador en la versión 1, con su folio', function () {
+        $quote = draftQuote();
+
+        expect($quote->status())->toBe(QuoteStatus::Draft)
+            ->and($quote->version())->toBe(1)
+            ->and($quote->number()->toString())->toBe('COT-2026-0001');
+    });
+
+    it('admite hasta 100 partidas', function () {
+        expect(fn () => draftQuote(array_fill(0, 101, item('1'))))
+            ->toThrow(InvalidValue::class, 'Una cotización admite hasta 100 partidas.');
+    });
+
+    it('cambia condiciones y partidas recalculando los totales', function () {
+        $quote = draftQuote([item('1000')]);
+        $quote->replaceItems([item('500'), item('250')]);
+        $quote->changeTerms(terms(discount: '50'));
+
+        expect($quote->totals()->total->toDecimal())->toBe('700.00');
+    });
+
+    it('enviada todavía se puede cambiar; aceptada, rechazada o vencida, no', function (QuoteStatus $status, bool $changes) {
+        $quote = quoteIn($status, [item('100')]);
+
+        $change = fn () => $quote->replaceItems([item('200')]);
+
+        $changes ? expect($change)->not->toThrow(QuoteConflict::class) : expect($change)->toThrow(QuoteConflict::class);
+    })->with([
+        'borrador' => [QuoteStatus::Draft, true],
+        'enviada' => [QuoteStatus::Sent, true],
+        'aceptada' => [QuoteStatus::Accepted, false],
+        'rechazada' => [QuoteStatus::Rejected, false],
+        'vencida' => [QuoteStatus::Expired, false],
+    ]);
+
+    it('dice en qué estado está cuando ya no se puede cambiar', function () {
+        expect(fn () => quoteIn(QuoteStatus::Accepted)->changeTerms(terms()))
+            ->toThrow(QuoteConflict::class, 'La cotización ya está aceptada; no se puede cambiar.');
+    });
+
+    it('solo un borrador se da de baja', function () {
+        expect(fn () => quoteIn(QuoteStatus::Draft)->ensureDeletable())->not->toThrow(QuoteConflict::class)
+            ->and(fn () => quoteIn(QuoteStatus::Sent)->ensureDeletable())
+            ->toThrow(QuoteConflict::class, 'Solo se dan de baja los borradores; esta cotización ya está enviada.');
+    });
+
+    it('rechaza una versión vieja', function () {
+        expect(fn () => quoteIn(QuoteStatus::Draft)->ensureVersion(2))
+            ->toThrow(VersionConflict::class, 'La cotización cambió desde que la abriste (editabas la versión 2; ahora es la 3). Vuelve a cargarla.');
+    });
+
+    it('reconoce el mismo contenido de un alta repetida', function () {
+        $quote = draftQuote([item('100', service: Ids::PULIDO)], terms(discount: '10'));
+        $vehicle = VehicleId::fromString(Ids::VERSA);
+
+        expect($quote->matches($vehicle, terms(discount: '10.00'), [item('100.00', service: Ids::PULIDO)]))->toBeTrue()
+            ->and($quote->matches($vehicle, terms(discount: '10'), [item('100')]))->toBeFalse()
+            ->and($quote->matches($vehicle, terms(discount: '10'), []))->toBeFalse()
+            ->and($quote->matches(VehicleId::fromString(Ids::JETTA), terms(discount: '10'), [item('100', service: Ids::PULIDO)]))->toBeFalse();
+    });
+
+    it('lista los servicios que referencian sus partidas', function () {
+        $quote = draftQuote([item('1', service: Ids::PULIDO), item('2'), item('3', service: Ids::COFRE)]);
+
+        expect(array_map(fn (ServiceId $id): string => $id->toString(), $quote->serviceIds()))->toBe([Ids::PULIDO, Ids::COFRE]);
+    });
+});

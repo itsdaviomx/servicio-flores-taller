@@ -119,11 +119,13 @@ campo:
 | `401` | `UNAUTHENTICATED` | Sin sesión o sesión vencida |
 | `403` | `FORBIDDEN` | Autenticado, pero sin permiso (ej. portal fuera de su trabajo) |
 | `404` | `NOT_FOUND` | La ruta no existe (incluye un ID que no es UUID) |
-| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, … | El recurso no existe o fue dado de baja |
+| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, `QUOTE_NOT_FOUND`, … | El recurso no existe o fue dado de baja |
 | `405` | `METHOD_NOT_ALLOWED` | Con cabecera `Allow` |
-| `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
+| `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED`, `QUOTE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
+| `409` | `QUOTE_ALREADY_EXISTS` | `PUT` de alta repetido con otro contenido |
+| `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; dar de baja una que no es borrador |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
-| `412` | `PRECONDITION_FAILED` | `If-Match` ya no coincide |
+| `412` | `PRECONDITION_FAILED` | `If-Match` mal formado o ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | `Content-Type` distinto del esperado; con cabecera `Accept` |
 | `419` | `CSRF_TOKEN_MISMATCH` | Token CSRF vencido: recargar la página |
@@ -242,16 +244,101 @@ decimal con IVA, `"1250.00"`, o `null`; de 0 a 99999999.99), `sortOrder`
 ### Cotizaciones
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/quotes` | Lista; `filter[status]`, `filter[customerId]`, `filter[vehicleId]` |
-| `POST` · `PUT` | `/quotes` · `/quotes/{id}` | Alta (borrador; sin folio hasta guardarse en el servidor) |
+| `GET` | `/quotes` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas (`tnm-12` encuentra `TNM1234`); `filter[status]`, `filter[customerId]`, `filter[vehicleId]`. `sort`: `createdAt`, `issuedOn`, `number`, `total` (defecto `-createdAt`) |
+| `POST` | `/quotes` | Alta con ID del servidor: borrador con folio. `201` + `Location` + `ETag` |
+| `PUT` | `/quotes/{id}` | Alta con UUID del iPad (offline): `201` la primera vez. Repetida con el mismo contenido → `200` sin cambios; con otro contenido → `409 QUOTE_ALREADY_EXISTS` (los cambios van por `PATCH` y `PUT /items`); ID de una cotización dada de baja → `409 QUOTE_DELETED` |
 | `GET` | `/quotes/{id}` | Detalle con partidas; devuelve `ETag` |
-| `PATCH` | `/quotes/{id}` | Fechas, descuento, notas (`If-Match`) |
-| `PUT` | `/quotes/{id}/items` | Reemplaza todas las partidas; recalcula totales (`If-Match`) |
-| `DELETE` | `/quotes/{id}` | Solo borradores; si no, `409` |
-| `POST` | `/quotes/{id}/decisions` | Aceptada o rechazada en persona (`Idempotency-Key`) |
-| `POST` | `/quotes/{id}/work-order` | Convierte en orden; `201` + `Location`; `409` si ya existe (`Idempotency-Key`) |
-| `POST` | `/quotes/{id}/links` | Genera link del portal; marca la cotización como enviada. El token solo viene en esta respuesta |
-| `DELETE` | `/portal-links/{id}` | Revoca un link |
+| `PATCH` | `/quotes/{id}` | Merge Patch de fecha, vigencia, descuento y notas (`If-Match`). Recalcula totales |
+| `PUT` | `/quotes/{id}/items` | Cuerpo `{"items": [...]}`: reemplaza todas las partidas y recalcula totales (`If-Match`) |
+| `DELETE` | `/quotes/{id}` | Baja lógica, solo de borradores (`If-Match`); si no → `409 QUOTE_NOT_DRAFT` |
+| `POST` | `/quotes/{id}/decisions` | *(siguiente paso)* Aceptada o rechazada en persona (`Idempotency-Key`) |
+| `POST` | `/quotes/{id}/work-order` | *(siguiente paso)* Convierte en orden; `201` + `Location`; `409` si ya existe (`Idempotency-Key`) |
+| `POST` | `/quotes/{id}/links` | *(siguiente paso)* Genera link del portal; marca la cotización como enviada. El token solo viene en esta respuesta |
+| `DELETE` | `/portal-links/{id}` | *(siguiente paso)* Revoca un link |
+
+Campos de escritura (todos texto o `null`):
+
+- `vehicleId` (obligatorio en el alta, no cambia después): un vehículo
+  activo. El cliente se copia de su dueño en ese momento; si el vehículo
+  cambia de dueño, la cotización conserva a quien se le hizo.
+- `issuedOn` (`AAAA-MM-DD`, defecto: hoy en la zona del taller) y
+  `validUntil` (opcional, no anterior a `issuedOn`).
+- `discount`: importe con IVA (`"250.00"`), defecto `"0.00"`; no puede ser
+  mayor que el subtotal.
+- `notes` (las ve el cliente) e `internalNotes` (solo el taller), hasta 2000.
+- `items` (en el alta es opcional; defecto `[]`), hasta 100 partidas:
+  `description` (obligatoria, hasta 255), `quantity` (defecto `"1"`, hasta
+  dos decimales), `unitPrice` (obligatorio, con IVA) y `serviceId`
+  (opcional). Con `serviceId` el servicio debe existir al capturarlo, pero
+  la partida **copia** descripción y precio: cambiar o dar de baja el
+  servicio después no altera la cotización. Los errores se reportan por
+  posición (`items.2.unitPrice`).
+
+`subtotal`, `discount`, `total` y el `amount` de cada partida los calcula el
+servidor (dinero como texto decimal, con IVA incluido; ver modelo de datos).
+Ningún total puede pasar de `99999999.99`.
+
+**Folio.** `COT-AAAA-NNNN`, consecutivo por año de `issuedOn` y asignado en
+la misma transacción que el alta, así que no se salta números. Una
+cotización creada offline no tiene folio hasta que llega al servidor.
+
+**Estados.** `draft` → `sent` → `accepted` | `rejected` | `expired`. Solo
+`draft` y `sent` admiten cambios (si no → `409 QUOTE_LOCKED`); solo `draft`
+se da de baja. Por ahora toda cotización nace en `draft`: enviar y decidir
+llegan con el portal y las decisiones.
+
+**Versión.** Cada cambio guardado sube `version`; `GET`, `POST`, `PUT`,
+`PATCH` y `PUT /items` responden `ETag: "v{version}"`. `PATCH`, `PUT /items`
+y `DELETE` exigen `If-Match` con ese valor: sin él → `428` (antes de validar
+el cuerpo); con un formato que no es `"vN"` o una versión que ya cambió →
+`412 PRECONDITION_FAILED`. La comprobación se repite en la base de datos
+(`UPDATE … WHERE version = ?`), así que dos guardados simultáneos no se
+pisan.
+
+```json
+{
+  "data": {
+    "id": "0193a6f2-…",
+    "number": "COT-2026-0042",
+    "status": "draft",
+    "customerId": "0193a6f0-…",
+    "customerName": "Ana López",
+    "vehicleId": "0193a6f1-…",
+    "vehicle": { "make": "Nissan", "model": "Versa", "year": 2019, "plate": "TNM1234" },
+    "issuedOn": "2026-12-04",
+    "validUntil": "2026-12-19",
+    "subtotal": "3700.00",
+    "discount": "200.00",
+    "total": "3500.00",
+    "notes": "Tiempo estimado: 3 días hábiles.",
+    "internalNotes": null,
+    "version": 3,
+    "sentAt": null,
+    "decidedAt": null,
+    "createdAt": "2026-12-04T10:30:00-06:00",
+    "updatedAt": "2026-12-04T11:05:00-06:00",
+    "items": [
+      {
+        "serviceId": "0193a6e0-…",
+        "description": "Pintura de defensa delantera",
+        "quantity": "1.00",
+        "unitPrice": "2500.00",
+        "amount": "2500.00"
+      },
+      {
+        "serviceId": null,
+        "description": "Material de igualado de color",
+        "quantity": "2.00",
+        "unitPrice": "600.00",
+        "amount": "1200.00"
+      }
+    ]
+  }
+}
+```
+
+`items` solo aparece en el detalle (y en las respuestas de escritura); la
+lista no las trae.
 
 ### Órdenes de trabajo
 | Método | Ruta | Descripción |

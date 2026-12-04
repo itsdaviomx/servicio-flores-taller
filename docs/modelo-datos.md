@@ -97,29 +97,32 @@ y las partidas (que sí se crean offline) siempre referencian UUIDs.
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
-| number | varchar(20) null, unique | folio del servidor |
-| customer_id, vehicle_id | uuid FK | cliente copiado al cotizar |
-| status | enum | `draft`, `sent`, `accepted`, `rejected`, `expired` |
+| number | varchar(20) null, unique | folio del servidor, asignado en el alta |
+| customer_id, vehicle_id | uuid FK restrict | cliente copiado del dueño del vehículo al cotizar |
+| status | varchar(20), índice | `draft`, `sent`, `accepted`, `rejected`, `expired` (enum de PHP) |
 | issued_on | date | |
 | valid_until | date null | |
-| subtotal, discount, total | decimal(10,2) | descuento en monto |
+| subtotal, discount, total | decimal(10,2) | con IVA; descuento en monto; calculados por el backend |
 | notes | text null | visibles al cliente |
 | internal_notes | text null | nunca en el portal |
-| version | int unsigned | concurrencia optimista |
+| version | int unsigned | concurrencia optimista: `UPDATE … WHERE version = ?` |
 | sent_at, decided_at | datetime null | |
-| timestamps, deleted_at | | |
+| timestamps, deleted_at | | índice en `created_at` (orden por defecto de la lista) |
 
 ### `quote_items`
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
 | quote_id | uuid FK | cascade |
-| service_id | uuid FK null | referencia; puede ser partida libre |
+| service_id | uuid FK null | referencia; puede ser partida libre. `set null` si el servicio se borra físicamente |
 | description | varchar(255) | **copiada** |
 | quantity | decimal(8,2) | |
 | unit_price | decimal(10,2) | **copiado** y editable |
-| amount | decimal(10,2) | calculado |
-| position | smallint | |
+| amount | decimal(10,2) | calculado: `quantity × unit_price`, redondeado al centavo (medio hacia arriba) |
+| position | smallint unsigned | orden en la cotización; único con `quote_id` |
+
+Sin timestamps ni borrado lógico: las partidas se reemplazan completas
+(`PUT /quotes/{id}/items`) y su historia es la `version` de la cotización.
 
 ### `quote_decisions` (evidencia)
 | Columna | Tipo | Notas |
@@ -283,15 +286,20 @@ Si la cotización se convierte en orden, el mismo link muestra la orden.
 
 PK compuesta (`scope`, `key`).
 
-### `number_sequences`
+### `document_sequences`
 | Columna | Tipo | Notas |
 |---|---|---|
-| series | varchar(10) | `COT`, `ORD` |
-| year | smallint | se reinicia cada año |
-| last_value | int unsigned | se incrementa con `SELECT … FOR UPDATE` en la misma transacción |
+| series | varchar(40) PK | una serie por tipo y año: `quotes-2026`, después `work-orders-2026` |
+| last_value | int unsigned | último folio entregado |
 
-PK compuesta (`series`, `year`). Más las tablas estándar de Laravel: `users`,
-`sessions`, `cache`, `jobs`.
+El siguiente número se toma **dentro de la transacción del alta**: el
+`UPDATE … SET last_value = last_value + 1` bloquea la fila hasta el commit,
+así dos altas simultáneas no repiten folio, y si el alta falla el número se
+libera con el rollback (no hay huecos). El año es el de la fecha del
+documento (`issued_on`) en la zona del taller (`WORKSHOP_TIMEZONE`, defecto
+`America/Mexico_City`); la aplicación y la base trabajan en UTC.
+
+Más las tablas estándar de Laravel: `users`, `sessions`, `cache`, `jobs`.
 
 ## Etiquetas del portal
 
