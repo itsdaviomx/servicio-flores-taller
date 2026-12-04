@@ -2,12 +2,13 @@ import { Link } from 'react-router';
 
 import { formatPhone, plural } from '@/shared/format';
 import { Button, LinkButton } from '@/shared/ui/Button';
+import { SearchBar, SortSelect, useUrlSearch, useUrlSort } from '@/shared/ui/list';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
 import { useFlash } from '../flash';
 import { useCustomerList, type CustomerSort } from './api';
-import { DirectoryTabs, SearchBar, SortSelect, useUrlSearch, useUrlSort } from './listControls';
+import { DirectoryTabs } from './listControls';
 
 const SORTS = [
     { value: 'name', label: 'Nombre' },
@@ -44,7 +45,7 @@ export function CustomersPage() {
                 placeholder="Nombre, teléfono, correo o RFC"
                 text={search.text}
                 onText={search.setText}
-                sort={<SortSelect value={sort} onChange={setSort} options={SORTS} />}
+                controls={<SortSelect value={sort} onChange={setSort} options={SORTS} />}
             />
 
             {list.isPending ? (
