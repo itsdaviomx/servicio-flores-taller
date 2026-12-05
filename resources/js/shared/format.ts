@@ -16,6 +16,30 @@ export function formatDate(iso: string): string {
     return dateFormat.format(new Date(iso));
 }
 
+// Una fecha sin hora ("2026-12-04") se interpreta en UTC: en México, `new
+// Date('2026-12-04')` es el 3 por la noche.
+const calendarFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' });
+
+/** "2026-12-04" → "4 dic 2026". */
+export function formatCalendarDate(date: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+
+    if (match === null) {
+        return date;
+    }
+
+    const [, year, month, day] = match.map(Number);
+
+    return calendarFormat.format(new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1)));
+}
+
+/** Hoy en el dispositivo, como "AAAA-MM-DD" (el valor de un `<input type="date">`). */
+export function todayIso(now: Date = new Date()): string {
+    const pad = (value: number) => String(value).padStart(2, '0');
+
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 /** "1 vehículo", "3 vehículos". */
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
     return `${count} ${count === 1 ? singular : pluralForm}`;
