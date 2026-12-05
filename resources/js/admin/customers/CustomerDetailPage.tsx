@@ -9,6 +9,8 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
 import { flash, useFlash } from '../flash';
+import { useCustomerQuotes } from '../quotes/api';
+import { QuoteRow } from '../quotes/QuotesPage';
 import { useCustomer, useDeleteCustomer, type Customer } from './api';
 import { CFDI_USES, TAX_REGIMES } from './catalogs';
 import { directoryBackLink } from './listControls';
@@ -137,15 +139,18 @@ function CustomerDetail({ customer }: { customer: Customer }) {
                                                 .join(' · ') || 'Sin color registrado'}
                                         </p>
                                     </div>
-                                    <div className="flex items-center gap-3">
+                                    <div className="flex flex-wrap items-center gap-3">
                                         <PlateBadge plate={vehicle.plate} />
                                         <LinkButton to={`/vehiculos/${vehicle.id}/editar`}>Editar</LinkButton>
+                                        <LinkButton to={`/cotizaciones/nueva?vehiculo=${vehicle.id}`}>Cotizar</LinkButton>
                                     </div>
                                 </li>
                             ))}
                         </ul>
                     )}
                 </Section>
+
+                <CustomerQuotes customer={customer} />
 
                 <Section title="Datos fiscales">
                     {hasTaxData ? (
@@ -208,9 +213,48 @@ function CustomerDetail({ customer }: { customer: Customer }) {
     );
 }
 
+/** Las cotizaciones más recientes del cliente; las demás, en la lista con su nombre. */
+function CustomerQuotes({ customer }: { customer: Customer }) {
+    const quotes = useCustomerQuotes(customer.id);
+    const total = quotes.data?.meta.total ?? 0;
+
+    return (
+        <Section
+            title={quotes.isSuccess ? `Cotizaciones (${total})` : 'Cotizaciones'}
+            action={
+                total > (quotes.data?.data.length ?? 0) ? (
+                    <LinkButton to={`/cotizaciones?q=${encodeURIComponent(customer.name)}`} variant="ghost">
+                        Ver todas
+                    </LinkButton>
+                ) : undefined
+            }
+        >
+            {quotes.isPending ? (
+                <LoadingState />
+            ) : quotes.isError ? (
+                <ErrorState error={quotes.error} onRetry={() => void quotes.refetch()} />
+            ) : quotes.data.data.length === 0 ? (
+                <p className="text-slate-600">
+                    {customer.vehicleCount === 0
+                        ? 'Sin cotizaciones. Agrega un vehículo para cotizarle.'
+                        : 'Sin cotizaciones. Usa «Cotizar» en uno de sus vehículos.'}
+                </p>
+            ) : (
+                <ul className="-mx-5 -mb-5 divide-y divide-slate-200 border-t border-slate-200">
+                    {quotes.data.data.map((quote) => (
+                        <li key={quote.id}>
+                            <QuoteRow quote={quote} showCustomer={false} />
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </Section>
+    );
+}
+
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
     return (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
                 {action}
