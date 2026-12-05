@@ -91,3 +91,11 @@ Producción es hosting compartido (PHP 8.5 + MySQL), sin Docker: el código y
 los assets compilados se suben por SFTP y la raíz del subdominio apunta a
 `public/`. `composer.json` fija `config.platform.php = 8.5` para que las
 dependencias coincidan con producción.
+
+Tareas programadas: un cron del hosting (cPanel) que corre el scheduler de
+Laravel cada minuto. Hoy solo borra las claves de idempotencia vencidas
+(`idempotency:purge`, diaria).
+
+```bash
+* * * * * cd /ruta/al/taller && php artisan schedule:run >> /dev/null 2>&1
+```

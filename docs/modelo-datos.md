@@ -128,13 +128,16 @@ Sin timestamps ni borrado lógico: las partidas se reemplazan completas
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
-| quote_id | uuid FK | |
+| quote_id | uuid FK | restrict: la evidencia no se borra con la cotización |
 | quote_version | int unsigned | la versión exacta que se aceptó o rechazó |
-| decision | enum | `accepted`, `rejected` |
-| channel | enum | `portal`, `in_person` |
+| decision | varchar(20) | `accepted`, `rejected` |
+| channel | varchar(20) | `in_person`, `portal` |
 | reason | varchar(255) null | motivo del rechazo |
-| ip, user_agent | varchar null | solo cuando viene del portal |
-| decided_at | datetime | |
+| ip, user_agent | varchar(45), varchar(255) null | solo cuando viene del portal |
+| decided_at | datetime | UTC; también se copia a `quotes.decided_at` |
+
+Índice (`quote_id`, `decided_at`). Se escribe en la misma transacción que
+el cambio de estado de la cotización: no hay decisión sin evidencia.
 
 ### `work_orders`
 | Columna | Tipo | Notas |
@@ -276,15 +279,16 @@ Si la cotización se convierte en orden, el mismo link muestra la orden.
 ### `idempotency_keys`
 | Columna | Tipo | Notas |
 |---|---|---|
-| key | char(36) | UUID del cliente |
-| scope | varchar(60) | usuario o sesión de portal |
-| method, path | varchar | |
-| request_hash | char(64) | SHA-256 del cuerpo |
-| response_status | smallint | |
-| response_body | json | |
-| created_at | datetime | se purga a las 24 h (tarea programada) |
+| scope | varchar(60) | `user:{id}`, después la sesión del portal |
+| idempotency_key | char(36) | UUID del cliente (`key` es palabra reservada en MySQL) |
+| method, path | varchar(10), varchar(255) | |
+| request_hash | char(64) | SHA-256 de método, ruta y cuerpo (campos ordenados) |
+| response_status | smallint unsigned | solo respuestas exitosas |
+| response_headers | text | JSON con `Content-Type`, `ETag` y `Location` |
+| response_body | mediumtext | la respuesta tal cual se envió |
+| created_at | datetime | con índice; vale 24 h y `idempotency:purge` la borra |
 
-PK compuesta (`scope`, `key`).
+PK compuesta (`scope`, `idempotency_key`).
 
 ### `document_sequences`
 | Columna | Tipo | Notas |
