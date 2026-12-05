@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Workshop\Shared\Infrastructure\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
+use Workshop\Shared\Infrastructure\Http\IdempotencyFailure;
+use Workshop\Shared\Infrastructure\Persistence\IdempotencyStore;
+use Workshop\Shared\Infrastructure\Persistence\StoredResponse;
+
+/**
+ * Operaciones que la red no debe duplicar (decisiones, pagos, conversión a
+ * orden): exigen `Idempotency-Key`. La misma clave con la misma petición
+ * devuelve la respuesta original (`Idempotent-Replayed: true`) durante 24 h;
+ * con otra petición → 422. Solo se guardan las respuestas exitosas: un
+ * error se puede reintentar con la misma clave.
+ */
+final readonly class RequireIdempotencyKey
+{
+    /** Cabeceras de la respuesta original que vuelven al repetirla. */
+    private const REPLAYED_HEADERS = ['Content-Type', 'ETag', 'Location'];
+
+    public function __construct(private IdempotencyStore $store) {}
+
+    /** @param  Closure(Request): Response  $next */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $key = $request->headers->get('Idempotency-Key');
+
+        if ($key === null || trim($key) === '') {
+            throw IdempotencyFailure::missing();
+        }
+
+        if (! Str::isUuid($key)) {
+            throw IdempotencyFailure::malformed();
+        }
+
+        $key = strtolower($key);
+        $user = $request->user()?->getAuthIdentifier();
+        $scope = 'user:'.(is_scalar($user) ? (string) $user : 'guest');
+        $fingerprint = $this->fingerprint($request);
+        $stored = $this->store->find($scope, $key);
+
+        if ($stored !== null) {
+            if (! hash_equals($stored->fingerprint, $fingerprint)) {
+                throw IdempotencyFailure::reused();
+            }
+
+            return new Response($stored->body, $stored->status, [...$stored->headers, 'Idempotent-Replayed' => 'true']);
+        }
+
+        $response = $next($request);
+
+        if ($response->isSuccessful()) {
+            $this->store->remember($scope, $key, $request->method(), $request->path(), new StoredResponse(
+                $fingerprint,
+                $response->getStatusCode(),
+                $this->replayedHeaders($response),
+                (string) $response->getContent(),
+            ));
+        }
+
+        return $response;
+    }
+
+    /** Método, ruta y cuerpo JSON con las llaves ordenadas (el orden no cambia la petición). */
+    private function fingerprint(Request $request): string
+    {
+        $body = $request->isJson() ? $request->json()->all() : [];
+
+        return hash('sha256', $request->method().' '.$request->path()."\n".json_encode(self::sorted($body), JSON_THROW_ON_ERROR));
+    }
+
+    private static function sorted(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map(self::sorted(...), $value);
+    }
+
+    /** @return array<string, string> */
+    private function replayedHeaders(Response $response): array
+    {
+        $headers = [];
+
+        foreach (self::REPLAYED_HEADERS as $name) {
+            $value = $response->headers->get($name);
+
+            if ($value !== null) {
+                $headers[$name] = $value;
+            }
+        }
+
+        return $headers;
+    }
+}

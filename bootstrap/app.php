@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Workshop\Shared\Application\InvalidInput;
 use Workshop\Shared\Domain\DomainError;
 use Workshop\Shared\Infrastructure\Http\ApiExceptionRenderer;
+use Workshop\Shared\Infrastructure\Http\IdempotencyFailure;
 use Workshop\Shared\Infrastructure\Http\InvalidQueryParameter;
 use Workshop\Shared\Infrastructure\Http\InvalidRequestBody;
 use Workshop\Shared\Infrastructure\Http\Middleware\AddSecurityHeaders;
@@ -40,6 +41,7 @@ return Application::configure(basePath: dirname(__DIR__))
             InvalidQueryParameter::class,
             InvalidRequestBody::class,
             PreconditionFailure::class,
+            IdempotencyFailure::class,
         ]);
 
         $exceptions->shouldRenderJsonWhen(
