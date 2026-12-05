@@ -9,6 +9,10 @@ import { CustomersPage } from './customers/CustomersPage';
 import { EditVehiclePage, NewVehiclePage } from './customers/VehicleFormPage';
 import { VehiclesPage } from './customers/VehiclesPage';
 import { LoginPage } from './LoginPage';
+import { OrderDetailPage } from './orders/OrderDetailPage';
+import { EditOrderPage, NewOrderPage } from './orders/OrderFormPage';
+import { OrdersPage } from './orders/OrdersPage';
+import { ReceiveQuotePage } from './orders/ReceiveQuotePage';
 import { ComingSoonPage, HomePage, NotFoundPage, RouteErrorPage } from './pages';
 import { EditQuotePage, NewQuotePage } from './quotes/QuoteFormPage';
 import { QuoteDetailPage } from './quotes/QuoteDetailPage';
@@ -39,7 +43,11 @@ export const router = createBrowserRouter([
             { path: 'cotizaciones/nueva', element: <NewQuotePage /> },
             { path: 'cotizaciones/:quoteId', element: <QuoteDetailPage /> },
             { path: 'cotizaciones/:quoteId/editar', element: <EditQuotePage /> },
-            { path: 'ordenes', element: <ComingSoonPage title="Órdenes de trabajo" /> },
+            { path: 'cotizaciones/:quoteId/recibir', element: <ReceiveQuotePage /> },
+            { path: 'ordenes', element: <OrdersPage /> },
+            { path: 'ordenes/nueva', element: <NewOrderPage /> },
+            { path: 'ordenes/:orderId', element: <OrderDetailPage /> },
+            { path: 'ordenes/:orderId/editar', element: <EditOrderPage /> },
             { path: 'colaboradores', element: <ComingSoonPage title="Colaboradores" /> },
             { path: 'catalogo', element: <CatalogPage /> },
             { path: 'catalogo/nuevo', element: <NewServicePage /> },

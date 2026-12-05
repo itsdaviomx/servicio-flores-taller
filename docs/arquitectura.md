@@ -243,6 +243,19 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   genera su `Idempotency-Key` al abrir el diálogo y la repite si se
   reintenta, así una mala señal no decide dos veces; cambiar el motivo ya es
   otra petición y lleva clave nueva.
+- **Órdenes:** la lista abre en "En el taller" y filtra atrasadas o por
+  etapa. Una orden nace de dos formas: "Recibir el carro" en una cotización
+  aceptada (solo se capturan kilometraje, gasolina, daños, objetos y
+  entrega estimada; las partidas se copian) o "Nueva orden" con el vehículo
+  y sus partidas. Las dos son `POST` con una `Idempotency-Key` por
+  formulario. En el detalle, "Pasar a…" propone la etapa siguiente y
+  "Cambiar etapa o espera" deja elegir cualquiera; los dos abren el mismo
+  diálogo (nota, espera, mostrar al cliente) con `If-Match`. Regresar o
+  cancelar piden motivo; lo valida el servidor y el diálogo muestra su
+  error en el campo.
+- **Partidas según el ancho del formulario**, no de la pantalla (container
+  queries): en el iPad vertical la barra lateral deja poco espacio y se
+  ven como tarjetas; en horizontal, como tabla.
 - **Navegación:** barra lateral en iPad y computadora; en el celular, menú
   inferior con cinco secciones. Lo que no cabe ahí (el catálogo) se abre
   desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven

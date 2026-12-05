@@ -48,6 +48,8 @@ export interface Quote {
     items?: QuoteItem[];
     /** Solo en el detalle: null mientras el cliente no responde. */
     decision?: QuoteDecision | null;
+    /** Solo en el detalle: la orden en que se convirtió, o null. */
+    workOrder?: { id: string; number: string } | null;
 }
 
 export type QuoteSort = '-createdAt' | '-issuedOn' | '-number' | '-total';

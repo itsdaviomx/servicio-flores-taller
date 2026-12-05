@@ -334,6 +334,14 @@ describe('GET /work-orders', function () {
             ->and($ids('sort=promisedOn'))->toBe([$this->delivered, $this->versa, $this->jetta]);
     });
 
+    it('deja al final las órdenes sin entrega estimada, en los dos sentidos', function () {
+        $undated = openOrder(key: 4)->json('data.id');
+        $ids = fn (string $sort): array => array_column($this->getJson("/api/v1/work-orders?sort={$sort}")->assertOk()->json('data'), 'id');
+
+        expect($ids('promisedOn'))->toBe([$this->delivered, $this->versa, $this->jetta, $undated])
+            ->and($ids('-promisedOn'))->toBe([$this->jetta, $this->versa, $this->delivered, $undated]);
+    });
+
     it('rechaza filtros que no existen o mal formados', function () {
         $this->getJson('/api/v1/work-orders?filter[status]=pintura')->assertBadRequest()->assertJsonPath('code', 'INVALID_PARAMETER');
         $this->getJson('/api/v1/work-orders?filter[overdue]=1')->assertBadRequest();

@@ -385,7 +385,7 @@ Fechas con hora en UTC (ISO 8601); las fechas sin hora (`issuedOn`,
 ### Órdenes de trabajo
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/work-orders` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas; `filter[status]` (una etapa, u `open` = las que siguen en el taller), `filter[customerId]`, `filter[vehicleId]`, `filter[overdue]=true` (abiertas con entrega estimada antes de hoy). `sort`: `receivedAt`, `promisedOn`, `number`, `total` (defecto `-receivedAt`) |
+| `GET` | `/work-orders` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas; `filter[status]` (una etapa, u `open` = las que siguen en el taller), `filter[customerId]`, `filter[vehicleId]`, `filter[overdue]=true` (abiertas con entrega estimada antes de hoy). `sort`: `receivedAt`, `promisedOn` (las que no tienen fecha van al final), `number`, `total` (defecto `-receivedAt`) |
 | `POST` | `/work-orders` | Orden sin cotización previa (`Idempotency-Key`): `201` + `Location` + `ETag` |
 | `POST` | `/quotes/{id}/work-order` | El carro de una cotización aceptada llega (`Idempotency-Key`): copia cliente, vehículo, partidas y descuento; el cuerpo trae solo la recepción. `201` + `Location` + `ETag` |
 | `GET` | `/work-orders/{id}` | Detalle con partidas; `ETag` |
