@@ -9,6 +9,8 @@ use DateTimeImmutable;
 /**
  * Orden para mostrar, con el folio de su cotización, el nombre del cliente
  * y los datos del vehículo (aunque hoy estén dados de baja: es historial).
+ * `paid` suma los pagos no cancelados; `balance` es lo que falta (negativo
+ * si se pagó de más).
  */
 final readonly class WorkOrderView
 {
@@ -37,6 +39,8 @@ final readonly class WorkOrderView
         public string $subtotal,
         public string $discount,
         public string $total,
+        public string $paid,
+        public string $balance,
         public ?string $notes,
         public int $version,
         public DateTimeImmutable $createdAt,

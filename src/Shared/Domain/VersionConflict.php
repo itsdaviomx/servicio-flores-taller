@@ -14,7 +14,8 @@ final class VersionConflict extends DomainError
     public static function on(string $resource, int $expected, int $current): self
     {
         return new self(sprintf(
-            '%s cambió desde que la abriste (editabas la versión %d; ahora es la %d). Vuelve a cargarla.',
+            // Sin "la/lo abriste": sirve igual para "La orden" que para "El pago".
+            '%s cambió mientras lo editabas (tenías la versión %d; ahora es la %d). Vuelve a cargar la versión actual.',
             $resource,
             $expected,
             $current,

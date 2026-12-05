@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property-read string|null $vehicle_model
  * @property-read int|null $vehicle_year
  * @property-read string|null $vehicle_plate
+ * @property-read string|null $paid
  */
 #[Table('work_orders', keyType: 'string', incrementing: false)]
 final class WorkOrderRecord extends Model
@@ -66,6 +67,8 @@ final class WorkOrderRecord extends Model
             'total' => 'decimal:2',
             'version' => 'integer',
             'vehicle_year' => 'integer',
+            // SQLite suma decimales como flotantes: el cast los deja en "1500.00".
+            'paid' => 'decimal:2',
         ];
     }
 }

@@ -236,17 +236,27 @@ con ese colaborador; si no, en el taller.
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
-| work_order_id | uuid FK | |
-| paid_at | datetime | |
-| amount | decimal(10,2) | > 0 |
-| method | enum | `cash`, `transfer`, `card` |
+| work_order_id | uuid FK | índice (`work_order_id`, `paid_on`) |
+| amount | decimal(10,2) | > 0, con IVA incluido; no cambia después del alta |
+| paid_on | date | día en que entró el dinero, en el calendario del taller; nunca futuro. Define el mes del reporte (índice) |
+| method | varchar(20) | `cash`, `transfer`, `card` |
 | is_deposit | boolean | anticipo |
 | invoiced | boolean | para la contadora |
-| invoice_number | varchar(40) null | folio o UUID del CFDI |
+| invoice_number | varchar(40) null | folio o UUID del CFDI; solo si `invoiced` |
 | notes | varchar(255) null | |
-| timestamps, deleted_at | | cancelar = borrado lógico + bitácora |
+| cancelled_at | datetime null | cancelado: sigue visible, pero no cuenta |
+| cancellation_reason | varchar(255) null | obligatorio al cancelar |
+| version | int unsigned | concurrencia optimista |
+| timestamps | | |
+
+Un pago no se borra ni cambia de monto: si se capturó mal se **cancela con
+motivo** y se registra otro. Así el saldo siempre tiene historia y el
+reporte de un mes ya entregado a la contadora solo cambia por una
+cancelación visible.
 
 Saldo = `work_orders.total − SUM(payments.amount)` de pagos no cancelados.
+Se calcula al leer (subconsulta), no se guarda: no hay un total de pagos que
+pueda desincronizarse.
 
 ### `photos`
 | Columna | Tipo | Notas |
@@ -350,10 +360,12 @@ y tiene pruebas, incluidos los redondeos.
 
 ## Export para la contadora
 
-Pagos no cancelados del mes, unidos a orden, cliente y vehículo: fecha, folio,
-cliente, RFC, concepto, método, monto (con IVA), base, IVA, anticipo,
-facturado y folio de factura.
-`GET /api/v1/reports/payments?month=…` con `Accept: text/csv`.
+Pagos no cancelados con `paid_on` en el mes, unidos a orden, cliente y
+vehículo: fecha, folio, cliente, RFC, vehículo, forma de pago, anticipo,
+facturado, folio de factura, monto (con IVA), base e IVA. El IVA se separa
+**pago por pago** (lo que efectivamente entró) y los totales suman cada
+columna. `GET /api/v1/reports/payments?month=…` con `Accept: text/csv`
+(detalle en `docs/api.md`).
 
 ## Pendiente
 

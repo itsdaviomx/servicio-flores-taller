@@ -16,6 +16,7 @@ final readonly class WorkOrderSearch
     /**
      * @param  list<WorkOrderStatus>  $statuses  vacía = todas
      * @param  CalendarDate|null  $overdueOn  solo abiertas con entrega estimada antes de esta fecha
+     * @param  bool  $owing  solo las no canceladas con saldo pendiente
      * @param  list<Sort<WorkOrderSortField>>  $sorts
      */
     public function __construct(
@@ -25,6 +26,7 @@ final readonly class WorkOrderSearch
         public ?CustomerId $customerId = null,
         public ?VehicleId $vehicleId = null,
         public ?CalendarDate $overdueOn = null,
+        public bool $owing = false,
         public array $sorts = [],
     ) {}
 }

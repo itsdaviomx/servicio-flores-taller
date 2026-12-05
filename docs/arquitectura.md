@@ -81,7 +81,8 @@ casos de uso como clases, dependencias por constructor hacia interfaces.
 ```text
 src/                        Namespace Workshop\ — el núcleo, por módulo
 ├── Shared/                 Núcleo compartido. Domain: Money, Quantity, Identifier,
-│                           CalendarDate, errores base (VersionConflict…).
+│                           CalendarDate, TaxRate (desglose de IVA), errores
+│                           base (VersionConflict…).
 │                           Application: paginación, IdGenerator, Clock,
 │                           TransactionRunner. Infrastructure: Problem Details,
 │                           listados, ETag/If-Match, folios (DocumentSequence),
@@ -171,6 +172,18 @@ flowchart LR
   ("se decide una vez") vive en la entidad y la versión la protege en la
   base, así que dos peticiones simultáneas con la misma clave tampoco
   deciden dos veces: una gana y la otra recibe `412`.
+- **Pagos: dinero que no se edita.** `Payments` pregunta a Órdenes con su
+  puerto `PayableOrders` (adaptador sobre el `WorkOrderRepository`) si la
+  orden existe y no está cancelada. Un pago no cambia de monto ni se borra:
+  se cancela con motivo y queda a la vista, para que el saldo y el reporte
+  ya entregado a la contadora tengan historia. El saldo no se guarda: la
+  lectura de órdenes y la de pagos lo suman con una subconsulta sobre
+  `payments` (lectura plana entre módulos, como los `JOIN` de arriba).
+- **El IVA se desglosa al reportar, no al guardar.** Los importes se guardan
+  con IVA incluido; `TaxRate` (dominio de `Shared`, tasa de `TAX_RATE`)
+  separa base e IVA de cada pago en enteros, sin flotantes, y los totales
+  suman cada columna. Si la tasa cambiara, se reporta con la nueva: es una
+  decisión consciente mientras el IVA general siga en 16 %.
 - **"Hoy" es un puerto** (`Clock`), en la zona del taller
   (`WORKSHOP_TIMEZONE`, defecto `America/Mexico_City`): fechas por defecto y
   el año del folio no dependen de que el servidor corra en UTC, y las

@@ -12,8 +12,8 @@ use Workshop\WorkOrders\Domain\WorkOrderId;
 interface WorkOrderQueries
 {
     /**
-     * Busca por folio, cliente o placas; filtra por etapa, cliente, vehículo
-     * o entrega vencida.
+     * Busca por folio, cliente o placas; filtra por etapa, cliente, vehículo,
+     * entrega vencida o saldo pendiente.
      *
      * @return Page<WorkOrderView> sin partidas
      */

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Workshop\WorkOrders\Infrastructure\Persistence;
 
 use Illuminate\Contracts\Database\Query\Builder;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Workshop\Shared\Application\Page;
 use Workshop\Shared\Application\PageRequest;
+use Workshop\Shared\Domain\Money;
 use Workshop\Shared\Infrastructure\Persistence\LikePattern;
 use Workshop\WorkOrders\Application\Queries\StatusChangeView;
 use Workshop\WorkOrders\Application\Queries\WorkOrderItemView;
@@ -21,10 +24,12 @@ use Workshop\WorkOrders\Domain\WorkOrderStatus;
 /**
  * Adaptador de lectura. Une cotización, cliente y vehículo con JOIN sobre
  * sus tablas (sin pasar por los modelos de otros módulos) e incluye los
- * dados de baja: la orden es historial.
+ * dados de baja: la orden es historial. Lo pagado sale de `payments`.
  */
-final class EloquentWorkOrderQueries implements WorkOrderQueries
+final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
 {
+    public function __construct(private ConnectionInterface $connection) {}
+
     public function search(WorkOrderSearch $search): Page
     {
         $query = $this->query();
@@ -44,6 +49,11 @@ final class EloquentWorkOrderQueries implements WorkOrderQueries
         if ($search->overdueOn !== null) {
             $query->where('work_orders.promised_on', '<', $search->overdueOn->toString())
                 ->whereIn('work_orders.status', array_map(fn (WorkOrderStatus $status): string => $status->value, WorkOrderStatus::open()));
+        }
+
+        if ($search->owing) {
+            $query->where('work_orders.status', '!=', WorkOrderStatus::Cancelled->value)
+                ->where('work_orders.total', '>', $this->paidSubquery());
         }
 
         if ($search->text !== null) {
@@ -137,11 +147,23 @@ final class EloquentWorkOrderQueries implements WorkOrderQueries
                 'vehicles.model as vehicle_model',
                 'vehicles.year as vehicle_year',
                 'vehicles.plate as vehicle_plate',
-            ]);
+            ])
+            ->selectSub($this->paidSubquery(), 'paid');
+    }
+
+    /** Lo pagado de la orden: la suma de sus pagos no cancelados. */
+    private function paidSubquery(): QueryBuilder
+    {
+        return $this->connection->table('payments')
+            ->selectRaw('round(coalesce(sum(payments.amount), 0), 2)')
+            ->whereColumn('payments.work_order_id', 'work_orders.id')
+            ->whereNull('payments.cancelled_at');
     }
 
     private function toView(WorkOrderRecord $record, bool $withItems = false): WorkOrderView
     {
+        $paid = Money::fromDecimal($record->paid ?? '0');
+
         return new WorkOrderView(
             id: $record->id,
             number: $record->number,
@@ -166,6 +188,8 @@ final class EloquentWorkOrderQueries implements WorkOrderQueries
             subtotal: $record->subtotal,
             discount: $record->discount,
             total: $record->total,
+            paid: $paid->toDecimal(),
+            balance: Money::fromDecimal($record->total)->subtract($paid)->toDecimal(),
             notes: $record->notes,
             version: $record->version,
             createdAt: $record->created_at->toDateTimeImmutable(),

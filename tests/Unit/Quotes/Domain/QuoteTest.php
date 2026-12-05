@@ -183,7 +183,7 @@ describe('ciclo de la cotización', function () {
 
     it('rechaza una versión vieja', function () {
         expect(fn () => quoteIn(QuoteStatus::Draft)->ensureVersion(2))
-            ->toThrow(VersionConflict::class, 'La cotización cambió desde que la abriste (editabas la versión 2; ahora es la 3). Vuelve a cargarla.');
+            ->toThrow(VersionConflict::class, 'La cotización cambió mientras lo editabas (tenías la versión 2; ahora es la 3). Vuelve a cargar la versión actual.');
     });
 
     it('reconoce el mismo contenido de un alta repetida', function () {
