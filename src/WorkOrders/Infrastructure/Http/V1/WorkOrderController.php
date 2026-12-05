@@ -49,7 +49,7 @@ final readonly class WorkOrderController
         $list = ListQuery::fromRequest(
             $request,
             WorkOrderSortField::class,
-            allowedFilters: ['status', 'customerId', 'vehicleId', 'overdue'],
+            allowedFilters: ['status', 'customerId', 'vehicleId', 'overdue', 'owing'],
             defaultSort: [new Sort(WorkOrderSortField::ReceivedAt, descending: true)],
         );
 
@@ -62,6 +62,7 @@ final readonly class WorkOrderController
             customerId: isset($filters['customerId']) ? self::idFilter(CustomerId::class, 'customerId', $filters['customerId']) : null,
             vehicleId: isset($filters['vehicleId']) ? self::idFilter(VehicleId::class, 'vehicleId', $filters['vehicleId']) : null,
             overdueOn: isset($filters['overdue']) ? $this->overdueFilter($filters['overdue']) : null,
+            owing: isset($filters['owing']) && self::owingFilter($filters['owing']),
             sorts: $list->sorts,
         ));
 
@@ -162,6 +163,11 @@ final readonly class WorkOrderController
         return $value === 'true'
             ? $this->clock->today()
             : throw new InvalidQueryParameter('filter[overdue]', 'Usa filter[overdue]=true.');
+    }
+
+    private static function owingFilter(string $value): bool
+    {
+        return $value === 'true' ?: throw new InvalidQueryParameter('filter[owing]', 'Usa filter[owing]=true.');
     }
 
     /**

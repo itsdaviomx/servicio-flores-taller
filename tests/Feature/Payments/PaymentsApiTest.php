@@ -255,6 +255,28 @@ describe('POST /payments/{id}/cancellation', function () {
     });
 });
 
+describe('saldo en las órdenes', function () {
+    it('cada orden muestra lo pagado y lo que falta; filter[owing] deja las que deben', function () {
+        $paid = payableOrder('1000.00');
+        $owing = payableOrder('3500.00', Ids::JETTA, key: 901);
+        $cancelled = payableOrder('800.00', key: 902);
+        payOrder($paid, ['amount' => '1000.00'], key: 1);
+        payOrder($owing, ['amount' => '500.00'], key: 2);
+        moveOrderTo($cancelled, 'cancelled', 1);
+
+        $this->getJson("/api/v1/work-orders/{$owing}")
+            ->assertJsonPath('data.paid', '500.00')
+            ->assertJsonPath('data.balance', '3000.00');
+
+        $this->getJson('/api/v1/work-orders?filter[owing]=true')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $owing);
+
+        $this->getJson('/api/v1/work-orders?filter[owing]=false')->assertBadRequest()->assertJsonPath('code', 'INVALID_PARAMETER');
+    });
+});
+
 describe('GET /reports/payments', function () {
     beforeEach(function () {
         $this->versa = payableOrder('5000.00');

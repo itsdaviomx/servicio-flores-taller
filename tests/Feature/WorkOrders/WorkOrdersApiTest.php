@@ -112,6 +112,8 @@ describe('POST /work-orders', function () {
                 'subtotal' => '700.00',
                 'discount' => '0.00',
                 'total' => '700.00',
+                'paid' => '0.00',
+                'balance' => '700.00',
                 'notes' => null,
                 'version' => 1,
                 'createdAt' => '2026-12-05T16:30:00+00:00',

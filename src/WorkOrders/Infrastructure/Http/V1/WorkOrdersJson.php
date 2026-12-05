@@ -41,6 +41,8 @@ final class WorkOrdersJson
             'subtotal' => $order->subtotal,
             'discount' => $order->discount,
             'total' => $order->total,
+            'paid' => $order->paid,
+            'balance' => $order->balance,
             'notes' => $order->notes,
             'version' => $order->version,
             'createdAt' => ApiJson::dateTime($order->createdAt),
