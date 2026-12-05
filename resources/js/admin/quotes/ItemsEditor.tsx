@@ -25,8 +25,8 @@ const inputClass =
 
 /**
  * Partidas de la cotización: del catálogo (copian nombre y precio, que se
- * pueden ajustar) o libres. En iPad se ven como tabla; en el celular, una
- * tarjeta por partida.
+ * pueden ajustar) o libres. Con espacio (iPad horizontal, computadora) se
+ * ven como tabla; si no, una tarjeta por partida.
  */
 export function ItemsEditor({ rows, onChange, amounts, errorsFor }: ItemsEditorProps) {
     const [picking, setPicking] = useState(false);
@@ -51,8 +51,10 @@ export function ItemsEditor({ rows, onChange, amounts, errorsFor }: ItemsEditorP
         requestAnimationFrame(() => document.getElementById(`${row.key}-description`)?.focus());
     }
 
+    // Tabla o tarjetas según el ancho del formulario, no de la pantalla: en el
+    // iPad vertical la barra lateral deja poco espacio para la tabla.
     return (
-        <div>
+        <div className="@container">
             {rows.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-slate-600">
                     Agrega servicios del catálogo o una partida libre (material, refacción…).
@@ -61,7 +63,7 @@ export function ItemsEditor({ rows, onChange, amounts, errorsFor }: ItemsEditorP
                 <>
                     <div
                         aria-hidden="true"
-                        className="hidden gap-3 px-1 pb-1 text-sm font-medium text-slate-600 md:grid md:grid-cols-[minmax(0,1fr)_5rem_8rem_7rem_2.75rem]"
+                        className="hidden gap-3 px-1 pb-1 text-sm font-medium text-slate-600 @xl:grid @xl:grid-cols-[minmax(0,1fr)_5rem_8rem_7rem_2.75rem]"
                     >
                         <span>Descripción</span>
                         <span>Cantidad</span>
@@ -69,7 +71,7 @@ export function ItemsEditor({ rows, onChange, amounts, errorsFor }: ItemsEditorP
                         <span className="text-right">Importe</span>
                         <span />
                     </div>
-                    <ol className="space-y-3 md:space-y-2">
+                    <ol className="space-y-3 @xl:space-y-2">
                         {rows.map((row, index) => (
                             <ItemRowEditor
                                 key={row.key}
@@ -120,8 +122,8 @@ function ItemRowEditor({ row, position, amount, errorsFor, onField, onRemove }: 
         const invalid = errors[field].length > 0;
 
         return (
-            <div className={field === 'description' ? 'col-span-full md:col-span-1' : ''}>
-                <label htmlFor={id} className="block text-sm font-medium text-slate-700 md:sr-only">
+            <div className={field === 'description' ? 'col-span-full @xl:col-span-1' : ''}>
+                <label htmlFor={id} className="block text-sm font-medium text-slate-700 @xl:sr-only">
                     {label}
                     <span className="sr-only"> de la partida {position}</span>
                 </label>
@@ -132,7 +134,7 @@ function ItemRowEditor({ row, position, amount, errorsFor, onField, onRemove }: 
                     autoComplete="off"
                     aria-invalid={invalid || undefined}
                     aria-describedby={invalid ? errorId : undefined}
-                    className={`mt-1 md:mt-0 ${inputClass} ${field === 'description' ? '' : 'tabular-nums'}`}
+                    className={`mt-1 @xl:mt-0 ${inputClass} ${field === 'description' ? '' : 'tabular-nums'}`}
                     {...props}
                 />
             </div>
@@ -140,23 +142,23 @@ function ItemRowEditor({ row, position, amount, errorsFor, onField, onRemove }: 
     }
 
     return (
-        <li className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 md:rounded-none md:border-0 md:bg-transparent md:p-0">
-            <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-[minmax(0,1fr)_5rem_8rem_7rem_2.75rem] md:items-center">
+        <li className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 @xl:rounded-none @xl:border-0 @xl:bg-transparent @xl:p-0">
+            <div className="grid grid-cols-2 items-end gap-3 @xl:grid-cols-[minmax(0,1fr)_5rem_8rem_7rem_2.75rem] @xl:items-center">
                 {input('description', 'Descripción', { autoCapitalize: 'sentences' })}
                 {input('quantity', 'Cantidad', { inputMode: 'decimal' })}
                 {input('unitPrice', 'Precio unitario', { inputMode: 'decimal', placeholder: '0.00' })}
-                <p className="col-span-full flex items-center justify-between text-slate-900 md:col-span-1 md:block md:text-right">
-                    <span className="text-sm text-slate-600 md:sr-only">Importe</span>
+                <p className="col-span-full flex items-center justify-between text-slate-900 @xl:col-span-1 @xl:block @xl:text-right">
+                    <span className="text-sm text-slate-600 @xl:sr-only">Importe</span>
                     <span className="font-medium tabular-nums">{amount === null ? '—' : formatMoney(centsToDecimal(amount))}</span>
                 </p>
                 <button
                     type="button"
                     onClick={onRemove}
                     aria-label={`Quitar la partida ${position}${row.description.trim() === '' ? '' : `: ${row.description.trim()}`}`}
-                    className="col-span-full inline-flex min-h-11 items-center justify-center rounded-lg text-red-700 hover:bg-red-50 md:col-span-1"
+                    className="col-span-full inline-flex min-h-11 items-center justify-center rounded-lg text-red-700 hover:bg-red-50 @xl:col-span-1"
                 >
-                    <span className="md:hidden">Quitar partida</span>
-                    <span aria-hidden="true" className="hidden text-2xl leading-none md:inline">
+                    <span className="@xl:hidden">Quitar partida</span>
+                    <span aria-hidden="true" className="hidden text-2xl leading-none @xl:inline">
                         ×
                     </span>
                 </button>
