@@ -66,8 +66,9 @@ debe duplicarse:
 - **Altas con UUID del cliente** (`PUT /customers/{id}`, `/vehicles/{id}`,
   `/quotes/{id}`): repetir la petición con los mismos datos devuelve el mismo
   recurso (`200`). Es idempotente por definición de `PUT`.
-- **`POST` con efectos económicos** (pagos, decisiones, conversión a orden)
-  exigen la cabecera `Idempotency-Key` (UUID). La misma clave con la misma
+- **`POST` que crean algo o tienen efectos económicos** (alta de orden,
+  conversión de cotización a orden, decisiones, pagos) exigen la cabecera
+  `Idempotency-Key` (UUID). La misma clave con la misma
   petición (método, ruta y cuerpo; el orden de los campos no importa)
   devuelve la respuesta original durante 24 h y la marca
   `Idempotent-Replayed: true`; con otra petición →
@@ -85,8 +86,8 @@ debe duplicarse:
 ### Concurrencia optimista
 
 - Cotizaciones y órdenes tienen `version`. Su `GET` devuelve `ETag: "v7"`.
-- `PATCH`, `PUT /items`, `DELETE` y las decisiones (en persona y del
-  portal) llevan `If-Match: "v7"`. Si alguien cambió el recurso mientras tanto → `412`.
+- `PATCH`, `PUT /items`, `DELETE`, las decisiones (en persona y del
+  portal) y los cambios de etapa llevan `If-Match: "v7"`. Si alguien cambió el recurso mientras tanto → `412`.
   Sin `If-Match` en esos endpoints → `428`.
 - Es lo que garantiza que el cliente acepta **exactamente** la cotización que
   vio.
@@ -135,6 +136,8 @@ campo:
 | `409` | `QUOTE_ALREADY_EXISTS` | `PUT` de alta repetido con otro contenido |
 | `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; dar de baja una que no es borrador |
 | `409` | `QUOTE_ALREADY_DECIDED`, `QUOTE_WITHOUT_ITEMS` | Decidir una cotización ya aceptada o rechazada; aceptar una sin partidas |
+| `409` | `QUOTE_NOT_ACCEPTED`, `QUOTE_ALREADY_CONVERTED`, `VEHICLE_DELETED` | Convertir en orden una cotización que no está aceptada, que ya se convirtió o cuyo vehículo se dio de baja |
+| `409` | `WORK_ORDER_CLOSED` | Cambiar una orden entregada o cancelada |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
 | `412` | `PRECONDITION_FAILED` | `If-Match` mal formado o ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
@@ -263,7 +266,7 @@ decimal con IVA, `"1250.00"`, o `null`; de 0 a 99999999.99), `sortOrder`
 | `PUT` | `/quotes/{id}/items` | Cuerpo `{"items": [...]}`: reemplaza todas las partidas y recalcula totales (`If-Match`) |
 | `DELETE` | `/quotes/{id}` | Baja lógica, solo de borradores (`If-Match`); si no → `409 QUOTE_NOT_DRAFT` |
 | `POST` | `/quotes/{id}/decisions` | Respuesta del cliente en persona: `{"decision": "accepted"}` o `{"decision": "rejected", "reason": "…"}`. Exige `If-Match` (la versión que el cliente vio) e `Idempotency-Key`; `200` con la cotización y su `ETag` |
-| `POST` | `/quotes/{id}/work-order` | *(siguiente paso)* Convierte en orden; `201` + `Location`; `409` si ya existe (`Idempotency-Key`) |
+| `POST` | `/quotes/{id}/work-order` | Convierte una cotización aceptada en orden (`Idempotency-Key`); ver [Órdenes de trabajo](#órdenes-de-trabajo) |
 | `POST` | `/quotes/{id}/links` | *(siguiente paso)* Genera link del portal; marca la cotización como enviada. El token solo viene en esta respuesta |
 | `DELETE` | `/portal-links/{id}` | *(siguiente paso)* Revoca un link |
 
@@ -355,13 +358,15 @@ pisan.
         "amount": "1200.00"
       }
     ],
-    "decision": null
+    "decision": null,
+    "workOrder": null
   }
 }
 ```
 
-`items` y `decision` solo aparecen en el detalle (y en las respuestas de
-escritura); la lista no los trae. `decision` es `null` mientras el cliente
+`items`, `decision` y `workOrder` solo aparecen en el detalle (y en las
+respuestas de escritura); la lista no los trae. `workOrder` es `null` hasta
+que la cotización se convierte en orden; después, `{"id", "number"}`. `decision` es `null` mientras el cliente
 no responde; después:
 
 ```json
@@ -380,14 +385,102 @@ Fechas con hora en UTC (ISO 8601); las fechas sin hora (`issuedOn`,
 ### Órdenes de trabajo
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/work-orders` | Lista; `filter[status]`, `filter[location]=collaborator`, `filter[overdue]=true` |
-| `POST` | `/work-orders` | Orden sin cotización previa |
-| `GET` | `/work-orders/{id}` | Detalle: partidas, saldo, ubicación actual; `ETag` |
-| `PATCH` | `/work-orders/{id}` | Fechas, kilometraje, daños previos, notas (`If-Match`) |
-| `PUT` | `/work-orders/{id}/items` | Reemplaza partidas (`If-Match`) |
-| `GET` | `/work-orders/{id}/status-changes` | Historial de etapas |
-| `POST` | `/work-orders/{id}/status-changes` | Nueva etapa o espera; `409` si la transición no está permitida |
-| `POST` | `/work-orders/{id}/links` | Link del portal para una orden sin cotización |
+| `GET` | `/work-orders` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas; `filter[status]` (una etapa, u `open` = las que siguen en el taller), `filter[customerId]`, `filter[vehicleId]`, `filter[overdue]=true` (abiertas con entrega estimada antes de hoy). `sort`: `receivedAt`, `promisedOn`, `number`, `total` (defecto `-receivedAt`) |
+| `POST` | `/work-orders` | Orden sin cotización previa (`Idempotency-Key`): `201` + `Location` + `ETag` |
+| `POST` | `/quotes/{id}/work-order` | El carro de una cotización aceptada llega (`Idempotency-Key`): copia cliente, vehículo, partidas y descuento; el cuerpo trae solo la recepción. `201` + `Location` + `ETag` |
+| `GET` | `/work-orders/{id}` | Detalle con partidas; `ETag` |
+| `PATCH` | `/work-orders/{id}` | Merge Patch de recepción, entrega estimada, descuento y notas, y opcionalmente `items` con la lista completa (`If-Match`) |
+| `PUT` | `/work-orders/{id}/items` | Cuerpo `{"items": [...]}`: reemplaza las partidas y recalcula (`If-Match`) |
+| `GET` | `/work-orders/{id}/status-changes` | Historial de etapas, paginado; `sort=changedAt` del primero al último (defecto `-changedAt`) |
+| `POST` | `/work-orders/{id}/status-changes` | Nueva etapa o espera (`If-Match`); `200` con la orden |
+| `GET` | `/work-orders?filter[location]=collaborator` | *(con colaboradores)* Órdenes con trabajo fuera del taller |
+| `POST` | `/work-orders/{id}/links` | *(siguiente paso)* Link del portal para una orden sin cotización |
+
+Campos de escritura:
+
+- `vehicleId` (obligatorio en el alta directa, no cambia después): un
+  vehículo activo; el cliente es su dueño actual. Al convertir, cliente y
+  vehículo son los de la cotización.
+- **Recepción**: `mileage` (entero, 0 a 9999999), `fuelEighths` (entero:
+  gasolina en octavos, 0 vacío a 8 lleno), `existingDamage` y `belongings`
+  (texto, hasta 2000: daños que ya traía y objetos que se quedan en el
+  carro). Todo opcional.
+- `promisedOn` (`AAAA-MM-DD`, opcional): entrega estimada; es lo único de la
+  recepción que verá el cliente en el portal.
+- `notes` (hasta 2000): solo el taller.
+- `discount` e `items`: igual que en cotizaciones. Al convertir no se
+  envían: se copian de la cotización (y después se pueden cambiar sin
+  alterar lo cotizado).
+
+`receivedAt` (llegada) lo pone el servidor; `deliveredAt`, al entregar.
+
+**Folio.** `ORD-AAAA-NNNN`, consecutivo por año, con las mismas reglas que
+el de cotización.
+
+**Etapas.** `received` → `bodywork` → `prep` → `paint` → `finishing` →
+`ready` → `delivered`, más `cancelled`. No todo trabajo pasa por todas: se
+puede avanzar a cualquier etapa posterior. Regresar es retrabajo y exige
+`note`; cancelar también. `delivered` y `cancelled` son finales: después ya
+no cambian ni etapa ni datos (`409 WORK_ORDER_CLOSED`).
+
+**Espera.** `holdReason` (`parts`: refacciones; `authorization`:
+autorización del cliente o la aseguradora) se combina con la etapa: "en
+pintura, esperando refacciones". Cuerpo del cambio:
+
+```json
+{ "status": "paint", "holdReason": "parts", "note": "Esperando la defensa", "visibleToCustomer": true }
+```
+
+- `status` es obligatorio; puede ser la misma etapa si solo cambia la
+  espera. Sin `holdReason` (o `null`) la orden sale de la espera.
+- Misma etapa y misma espera → `422` en `status`. Una orden entregada o
+  cancelada no queda en espera (`422` en `holdReason`).
+- `note` hasta 255; `visibleToCustomer` (defecto `false`) la mostrará en el
+  portal y exige nota.
+
+Cada cambio queda en el historial (`fromStatus`, `toStatus`, `holdReason`,
+`note`, `visibleToCustomer`, `changedAt`); el primero, al recibir el carro,
+tiene `fromStatus: null`. Las órdenes no se borran: se cancelan con motivo.
+
+```json
+{
+  "data": {
+    "id": "0193a6f3-…",
+    "number": "ORD-2026-0007",
+    "status": "paint",
+    "holdReason": "parts",
+    "quoteId": "0193a6f2-…",
+    "quoteNumber": "COT-2026-0042",
+    "customerId": "0193a6f0-…",
+    "customerName": "Ana López",
+    "vehicleId": "0193a6f1-…",
+    "vehicle": { "make": "Nissan", "model": "Versa", "year": 2019, "plate": "TNM1234" },
+    "receivedAt": "2026-12-05T16:30:00+00:00",
+    "promisedOn": "2026-12-12",
+    "deliveredAt": null,
+    "mileage": 84500,
+    "fuelEighths": 4,
+    "existingDamage": "Rayón en la puerta trasera",
+    "belongings": "Gato y llanta de refacción",
+    "subtotal": "3700.00",
+    "discount": "200.00",
+    "total": "3500.00",
+    "notes": null,
+    "version": 3,
+    "createdAt": "2026-12-05T16:30:00+00:00",
+    "updatedAt": "2026-12-06T15:10:00+00:00",
+    "items": [
+      {
+        "serviceId": "0193a6e0-…",
+        "description": "Pintura de defensa delantera",
+        "quantity": "1.00",
+        "unitPrice": "2500.00",
+        "amount": "2500.00"
+      }
+    ]
+  }
+}
+```
 
 ### Colaboradores y asignaciones
 | Método | Ruta | Descripción |
