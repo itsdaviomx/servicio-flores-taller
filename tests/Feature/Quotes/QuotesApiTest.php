@@ -97,6 +97,7 @@ describe('PUT /quotes/{id}', function () use ($twoItems) {
                     ['serviceId' => null, 'description' => 'Reparación de defensa', 'quantity' => '2.00', 'unitPrice' => '850.00', 'amount' => '1700.00'],
                 ],
                 'decision' => null,
+                'workOrder' => null,
             ]]);
     });
 

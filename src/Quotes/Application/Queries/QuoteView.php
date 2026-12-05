@@ -15,6 +15,7 @@ final readonly class QuoteView
     /**
      * @param  list<QuoteItemView>|null  $items  solo en el detalle
      * @param  QuoteDecisionView|null  $decision  solo en el detalle, si ya se decidió
+     * @param  string|null  $workOrderId  solo en el detalle, si ya se convirtió en orden
      */
     public function __construct(
         public string $id,
@@ -41,5 +42,7 @@ final readonly class QuoteView
         public DateTimeImmutable $updatedAt,
         public ?array $items = null,
         public ?QuoteDecisionView $decision = null,
+        public ?string $workOrderId = null,
+        public ?string $workOrderNumber = null,
     ) {}
 }

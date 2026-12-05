@@ -42,6 +42,8 @@ use Illuminate\Support\Carbon;
  * @property-read string|null $vehicle_model
  * @property-read int|null $vehicle_year
  * @property-read string|null $vehicle_plate
+ * @property-read string|null $work_order_id
+ * @property-read string|null $work_order_number
  */
 #[Table('quotes', keyType: 'string', incrementing: false)]
 final class QuoteRecord extends Model

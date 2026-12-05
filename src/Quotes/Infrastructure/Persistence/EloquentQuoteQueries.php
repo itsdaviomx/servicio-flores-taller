@@ -78,7 +78,13 @@ final class EloquentQuoteQueries implements QuoteQueries
 
     public function find(QuoteId $id): ?QuoteView
     {
-        $record = $this->query()->with(['items', 'decision'])->where('quotes.id', $id->toString())->first();
+        // La orden que salió de la cotización: lectura plana de su tabla, como cliente y vehículo.
+        $record = $this->query()
+            ->leftJoin('work_orders', 'work_orders.quote_id', '=', 'quotes.id')
+            ->addSelect(['work_orders.id as work_order_id', 'work_orders.number as work_order_number'])
+            ->with(['items', 'decision'])
+            ->where('quotes.id', $id->toString())
+            ->first();
 
         return $record === null ? null : $this->toView($record, withItems: true);
     }
@@ -140,6 +146,8 @@ final class EloquentQuoteQueries implements QuoteQueries
                 quoteVersion: $record->decision->quote_version,
                 decidedAt: $record->decision->decided_at->toDateTimeImmutable(),
             ) : null,
+            workOrderId: $withItems ? $record->work_order_id : null,
+            workOrderNumber: $withItems ? $record->work_order_number : null,
         );
     }
 }
