@@ -31,6 +31,10 @@ final class Ids
 
     public const OTHER_ORDER = '0193a6f0-0000-7000-8000-000000000302';
 
+    public const PAYMENT = '0193a6f0-0000-7000-8000-000000000401';
+
+    public const OTHER_PAYMENT = '0193a6f0-0000-7000-8000-000000000402';
+
     /** Formato válido, pero nunca se guarda. */
     public const MISSING = '0193a6f0-0000-7000-8000-0000000000ff';
 }

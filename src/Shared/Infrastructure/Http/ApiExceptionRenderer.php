@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotAcceptableHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 use Workshop\Shared\Application\InvalidInput;
@@ -104,6 +105,12 @@ final class ApiExceptionRenderer
                 'METHOD_NOT_ALLOWED',
                 'Método no permitido en esta ruta',
                 headers: $this->stringHeaders($error->getHeaders()),
+            ),
+            $error instanceof NotAcceptableHttpException => new ProblemDetails(
+                406,
+                'NOT_ACCEPTABLE',
+                'Formato de respuesta no disponible',
+                $error->getMessage(),
             ),
             $error instanceof ThrottleRequestsException => new ProblemDetails(
                 429,

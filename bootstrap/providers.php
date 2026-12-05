@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Providers\AppServiceProvider;
 use Workshop\Catalog\Infrastructure\CatalogServiceProvider;
 use Workshop\Customers\Infrastructure\CustomersServiceProvider;
+use Workshop\Payments\Infrastructure\PaymentsServiceProvider;
 use Workshop\Quotes\Infrastructure\QuotesServiceProvider;
 use Workshop\Shared\Infrastructure\SharedServiceProvider;
 use Workshop\WorkOrders\Infrastructure\WorkOrdersServiceProvider;
@@ -16,4 +17,5 @@ return [
     CatalogServiceProvider::class,
     QuotesServiceProvider::class,
     WorkOrdersServiceProvider::class,
+    PaymentsServiceProvider::class,
 ];
