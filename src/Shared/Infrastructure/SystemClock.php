@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Workshop\Shared\Infrastructure;
 
+use DateTimeImmutable;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Domain\CalendarDate;
 
@@ -18,5 +19,10 @@ final readonly class SystemClock implements Clock
     public function today(): CalendarDate
     {
         return CalendarDate::fromDateTime(now($this->timezone));
+    }
+
+    public function now(): DateTimeImmutable
+    {
+        return now()->toDateTimeImmutable();
     }
 }

@@ -6,6 +6,7 @@ namespace Workshop\Quotes\Infrastructure\Persistence;
 
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Workshop\Quotes\Application\Queries\QuoteDecisionView;
 use Workshop\Quotes\Application\Queries\QuoteItemView;
 use Workshop\Quotes\Application\Queries\QuoteQueries;
 use Workshop\Quotes\Application\Queries\QuoteSearch;
@@ -77,7 +78,7 @@ final class EloquentQuoteQueries implements QuoteQueries
 
     public function find(QuoteId $id): ?QuoteView
     {
-        $record = $this->query()->with('items')->where('quotes.id', $id->toString())->first();
+        $record = $this->query()->with(['items', 'decision'])->where('quotes.id', $id->toString())->first();
 
         return $record === null ? null : $this->toView($record, withItems: true);
     }
@@ -132,6 +133,13 @@ final class EloquentQuoteQueries implements QuoteQueries
                     amount: $item->amount,
                 ))->all())
                 : null,
+            decision: $withItems && $record->decision !== null ? new QuoteDecisionView(
+                decision: $record->decision->decision,
+                channel: $record->decision->channel,
+                reason: $record->decision->reason,
+                quoteVersion: $record->decision->quote_version,
+                decidedAt: $record->decision->decided_at->toDateTimeImmutable(),
+            ) : null,
         );
     }
 }

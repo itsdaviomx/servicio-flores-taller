@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\VehicleId;
+use Workshop\Quotes\Application\DecideQuote;
 use Workshop\Quotes\Application\DeleteQuote;
 use Workshop\Quotes\Application\PatchQuote;
 use Workshop\Quotes\Application\PutQuote;
@@ -17,6 +18,7 @@ use Workshop\Quotes\Application\Queries\QuoteSearch;
 use Workshop\Quotes\Application\Queries\QuoteSortField;
 use Workshop\Quotes\Application\RegisterQuote;
 use Workshop\Quotes\Application\ReplaceQuoteItems;
+use Workshop\Quotes\Domain\DecisionChannel;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteNotFound;
 use Workshop\Quotes\Domain\QuoteStatus;
@@ -101,6 +103,15 @@ final readonly class QuoteController
     {
         $id = QuoteId::fromString($quote);
         $replace->handle($id, EntityTag::expectedVersion($request), $request->toItems());
+
+        return $this->respondWith($id);
+    }
+
+    /** Aceptada o rechazada en persona: responde la cotización ya decidida. */
+    public function decide(DecisionRequest $request, string $quote, DecideQuote $decide): JsonResponse
+    {
+        $id = QuoteId::fromString($quote);
+        $decide->handle($id, EntityTag::expectedVersion($request), $request->toInput(), DecisionChannel::InPerson);
 
         return $this->respondWith($id);
     }

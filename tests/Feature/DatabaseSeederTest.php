@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Database\Seeders\DatabaseSeeder;
+use Workshop\Quotes\Infrastructure\Persistence\QuoteDecisionRecord;
 use Workshop\Quotes\Infrastructure\Persistence\QuoteRecord;
 
 it('llena la base de demostración con cotizaciones válidas y folios en orden', function (): void {
@@ -20,7 +21,11 @@ it('llena la base de demostración con cotizaciones válidas y folios en orden',
         ->and($quotes->pluck('number')->all())->toBe(
             array_map(fn (int $sequence): string => sprintf('COT-2026-%04d', $sequence), range(1, 15)),
         )
-        ->and($dates)->toBe($sorted);
+        ->and($dates)->toBe($sorted)
+        // Las cinco más viejas ya tienen respuesta, con su evidencia.
+        ->and($quotes->pluck('status')->countBy()->sortKeys()->all())->toBe(['accepted' => 3, 'draft' => 10, 'rejected' => 2])
+        ->and($quotes->take(5)->pluck('status')->unique()->values()->all())->not->toContain('draft')
+        ->and(QuoteDecisionRecord::query()->count())->toBe(5);
 
     $quotes->each(function (QuoteRecord $quote): void {
         expect($quote->items)->not->toBeEmpty()

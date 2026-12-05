@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { isApiError } from '@/shared/api/client';
@@ -11,7 +11,8 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
 import { useDeleteQuote, useQuote, type Quote } from './api';
-import { allowsChanges, formatQuantity, QuoteStatusBadge, quoteListPath, quoteVehicleTitle } from './parts';
+import { allowsChanges, formatQuantity, QuoteStatusBadge, quoteListPath, quoteVehicleTitle, Section } from './parts';
+import { CustomerResponse } from './CustomerResponse';
 
 export function QuoteDetailPage() {
     const { quoteId = '' } = useParams();
@@ -108,10 +109,10 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                                     <th scope="col" className="pb-2 text-right font-medium">
                                         Cantidad
                                     </th>
-                                    <th scope="col" className="pb-2 text-right font-medium">
+                                    <th scope="col" className="pb-2 pl-4 text-right font-medium">
                                         Precio unitario
                                     </th>
-                                    <th scope="col" className="pb-2 text-right font-medium">
+                                    <th scope="col" className="pb-2 pl-4 text-right font-medium">
                                         Importe
                                     </th>
                                 </tr>
@@ -127,10 +128,10 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                                             {formatQuantity(item.quantity)}
                                             <span className="md:hidden"> × {formatMoney(item.unitPrice)}</span>
                                         </td>
-                                        <td className="hidden tabular-nums md:table-cell md:py-3 md:text-right">
+                                        <td className="hidden tabular-nums md:table-cell md:py-3 md:pl-4 md:text-right">
                                             {formatMoney(item.unitPrice)}
                                         </td>
-                                        <td className="text-right font-medium tabular-nums md:py-3">
+                                        <td className="text-right font-medium tabular-nums md:py-3 md:pl-4">
                                             {formatMoney(item.amount)}
                                         </td>
                                     </tr>
@@ -165,6 +166,8 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                         </dl>
                     </Section>
                 )}
+
+                <CustomerResponse quote={quote} onReload={onReload} />
 
                 {quote.status === 'draft' && (
                     <div className="border-t border-slate-200 pt-6">
@@ -207,15 +210,6 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                 )}
             </ConfirmDialog>
         </>
-    );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-    return (
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 className="mb-3 text-lg font-semibold text-slate-900">{title}</h2>
-            {children}
-        </section>
     );
 }
 

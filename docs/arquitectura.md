@@ -156,6 +156,12 @@ flowchart LR
   versión de `If-Match` con la leída (`VersionConflict` → `412`), y el
   repositorio guarda con `UPDATE … WHERE version = ?`: si otra petición ganó
   entre la lectura y la escritura, también es `412`, nunca un cambio pisado.
+- **Idempotencia como middleware HTTP** (`RequireIdempotencyKey`): guarda
+  la respuesta exitosa por usuario y clave, y la repite sin llegar al caso
+  de uso. Es un asunto del protocolo, no del dominio; la regla de negocio
+  ("se decide una vez") vive en la entidad y la versión la protege en la
+  base, así que dos peticiones simultáneas con la misma clave tampoco
+  deciden dos veces: una gana y la otra recibe `412`.
 - **"Hoy" es un puerto** (`Clock`), en la zona del taller
   (`WORKSHOP_TIMEZONE`, defecto `America/Mexico_City`): fechas por defecto y
   el año del folio no dependen de que el servidor corra en UTC, y las
@@ -223,6 +229,11 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   `items.N.campo` se ubican en la partida que estaba en esa posición al
   enviar, aunque después se quiten partidas. Los servicios se eligen del
   catálogo en un panel (`shared/ui/Sheet.tsx`), varios a la vez.
+- **Respuesta del cliente:** en el detalle, "Registrar aceptación" o
+  "Registrar rechazo" (con motivo opcional) piden confirmación. Cada intento
+  genera su `Idempotency-Key` al abrir el diálogo y la repite si se
+  reintenta, así una mala señal no decide dos veces; cambiar el motivo ya es
+  otra petición y lleva clave nueva.
 - **Navegación:** barra lateral en iPad y computadora; en el celular, menú
   inferior con cinco secciones. Lo que no cabe ahí (el catálogo) se abre
   desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven

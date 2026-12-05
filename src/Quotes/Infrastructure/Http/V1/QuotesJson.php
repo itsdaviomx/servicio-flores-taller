@@ -41,6 +41,7 @@ final class QuotesJson
             'updatedAt' => ApiJson::dateTime($quote->updatedAt),
         ];
 
+        // Partidas y decisión solo en el detalle.
         if ($quote->items !== null) {
             $json['items'] = array_map(fn (QuoteItemView $item): array => [
                 'serviceId' => $item->serviceId,
@@ -49,6 +50,13 @@ final class QuotesJson
                 'unitPrice' => $item->unitPrice,
                 'amount' => $item->amount,
             ], $quote->items);
+            $json['decision'] = $quote->decision === null ? null : [
+                'decision' => $quote->decision->decision,
+                'channel' => $quote->decision->channel,
+                'reason' => $quote->decision->reason,
+                'quoteVersion' => $quote->decision->quoteVersion,
+                'decidedAt' => ApiJson::dateTime($quote->decision->decidedAt),
+            ];
         }
 
         return $json;

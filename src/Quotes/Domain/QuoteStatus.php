@@ -22,6 +22,17 @@ enum QuoteStatus: string
         return $this === self::Draft || $this === self::Sent;
     }
 
+    /** Aceptar o rechazar: lo mismo que admite cambios (borrador o enviada). */
+    public function allowsDecision(): bool
+    {
+        return $this->allowsChanges();
+    }
+
+    public function isDecided(): bool
+    {
+        return $this === self::Accepted || $this === self::Rejected;
+    }
+
     /** Solo un borrador se da de baja: lo enviado ya lo vio el cliente. */
     public function allowsDeletion(): bool
     {

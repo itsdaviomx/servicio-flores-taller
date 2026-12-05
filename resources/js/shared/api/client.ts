@@ -5,7 +5,8 @@
  * - Escrituras con el token CSRF de la cookie XSRF-TOKEN; si venció (419),
  *   pide uno nuevo y reintenta una vez.
  * - PATCH como JSON Merge Patch (RFC 7396).
- * - `If-Match` en las escrituras que lo piden (concurrencia optimista).
+ * - `If-Match` en las escrituras que lo piden (concurrencia optimista) e
+ *   `Idempotency-Key` en las acciones que no deben repetirse (POST).
  * - Errores RFC 9457 → ApiError, con los errores por campo listos para el
  *   formulario.
  */
@@ -30,6 +31,11 @@ interface RequestOptions {
 export interface WriteOptions {
     /** ETag de la versión que se editó (`"v3"`): si ya cambió, el servidor responde 412. */
     ifMatch?: string | undefined;
+    /**
+     * UUID de la acción: si se reintenta con la misma clave, el servidor
+     * devuelve la respuesta original en vez de repetirla.
+     */
+    idempotencyKey?: string | undefined;
 }
 
 export class ApiError extends Error {
@@ -211,13 +217,24 @@ async function request<T>(method: Method, path: string, options: RequestOptions 
     return (await response.json()) as T;
 }
 
-function writeHeaders(options: WriteOptions | undefined): Record<string, string> | undefined {
-    return options?.ifMatch === undefined ? undefined : { 'If-Match': options.ifMatch };
+function writeHeaders(options: WriteOptions | undefined): Record<string, string> {
+    const headers: Record<string, string> = {};
+
+    if (options?.ifMatch !== undefined) {
+        headers['If-Match'] = options.ifMatch;
+    }
+
+    if (options?.idempotencyKey !== undefined) {
+        headers['Idempotency-Key'] = options.idempotencyKey;
+    }
+
+    return headers;
 }
 
 export const api = {
     get: <T>(path: string, options?: Pick<RequestOptions, 'query' | 'signal'>) => request<T>('GET', path, options),
-    post: <T>(path: string, body: unknown) => request<T>('POST', path, { body }),
+    post: <T>(path: string, body: unknown, options?: WriteOptions) =>
+        request<T>('POST', path, { body, headers: writeHeaders(options) }),
     put: <T>(path: string, body: unknown, options?: WriteOptions) =>
         request<T>('PUT', path, { body, headers: writeHeaders(options) }),
     /** JSON Merge Patch: solo lo que cambia; `null` borra el valor. */

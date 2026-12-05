@@ -13,6 +13,17 @@ export interface QuoteItem {
     amount: string;
 }
 
+export type DecisionOutcome = 'accepted' | 'rejected';
+
+/** Evidencia de la respuesta del cliente: quién, por dónde y sobre qué versión. */
+export interface QuoteDecision {
+    decision: DecisionOutcome;
+    channel: 'in_person' | 'portal';
+    reason: string | null;
+    quoteVersion: number;
+    decidedAt: string;
+}
+
 export interface Quote {
     id: string;
     number: string;
@@ -35,6 +46,8 @@ export interface Quote {
     updatedAt: string;
     /** Solo en el detalle. */
     items?: QuoteItem[];
+    /** Solo en el detalle: null mientras el cliente no responde. */
+    decision?: QuoteDecision | null;
 }
 
 export type QuoteSort = '-createdAt' | '-issuedOn' | '-number' | '-total';
@@ -145,6 +158,34 @@ export function useDeleteQuote() {
         mutationFn: (quote: Quote) => api.delete(`/quotes/${quote.id}`, { ifMatch: entityTag(quote) }),
         onSuccess: (_, quote) => {
             queryClient.removeQueries({ queryKey: quoteKeys.detail(quote.id) });
+            void queryClient.invalidateQueries({ queryKey: quoteKeys.lists() });
+        },
+    });
+}
+
+/**
+ * Registra la respuesta del cliente en persona. Va sobre la versión que se
+ * le mostró (`If-Match`) y con una clave de idempotencia: si la red falla y
+ * se reintenta con la misma clave, no se decide dos veces.
+ */
+export function useDecideQuote() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (input: { quote: Quote; outcome: DecisionOutcome; reason: string; idempotencyKey: string }) => {
+            const reason = input.reason.trim();
+            const body =
+                input.outcome === 'rejected' ? { decision: 'rejected', reason: reason === '' ? null : reason } : { decision: 'accepted' };
+
+            return (
+                await api.post<Resource<Quote>>(`/quotes/${input.quote.id}/decisions`, body, {
+                    ifMatch: entityTag(input.quote),
+                    idempotencyKey: input.idempotencyKey,
+                })
+            ).data;
+        },
+        onSuccess: (quote) => {
+            queryClient.setQueryData(quoteKeys.detail(quote.id), quote);
             void queryClient.invalidateQueries({ queryKey: quoteKeys.lists() });
         },
     });

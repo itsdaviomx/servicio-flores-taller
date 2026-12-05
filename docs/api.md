@@ -67,16 +67,26 @@ debe duplicarse:
   `/quotes/{id}`): repetir la petición con los mismos datos devuelve el mismo
   recurso (`200`). Es idempotente por definición de `PUT`.
 - **`POST` con efectos económicos** (pagos, decisiones, conversión a orden)
-  exigen la cabecera `Idempotency-Key` (UUID). La misma clave con el mismo
-  cuerpo devuelve la respuesta original durante 24 h y la marca
-  `Idempotent-Replayed: true`; con otro cuerpo → `422 IDEMPOTENCY_KEY_REUSED`.
-  Sin la cabecera → `400`.
+  exigen la cabecera `Idempotency-Key` (UUID). La misma clave con la misma
+  petición (método, ruta y cuerpo; el orden de los campos no importa)
+  devuelve la respuesta original durante 24 h y la marca
+  `Idempotent-Replayed: true`; con otra petición →
+  `422 IDEMPOTENCY_KEY_REUSED`. Sin la cabecera, o si no es UUID → `400`.
+- Las claves son **de cada usuario** (o sesión del portal): la misma clave
+  de otra persona es otra petición.
+- Solo se guardan las respuestas **exitosas**: después de un `412`, `409` o
+  `422` se puede corregir y reintentar con la misma clave.
+- La repetición se reconoce **antes** de comprobar la versión: si la
+  decisión sí se guardó pero la respuesta se perdió en la red, el reintento
+  recibe la respuesta original y no un `412`.
+- Las claves de más de 24 h se borran con `php artisan idempotency:purge`
+  (tarea programada diaria; ver README).
 
 ### Concurrencia optimista
 
 - Cotizaciones y órdenes tienen `version`. Su `GET` devuelve `ETag: "v7"`.
-- `PATCH`, `PUT /items`, `DELETE` y las decisiones del portal llevan
-  `If-Match: "v7"`. Si alguien cambió el recurso mientras tanto → `412`.
+- `PATCH`, `PUT /items`, `DELETE` y las decisiones (en persona y del
+  portal) llevan `If-Match: "v7"`. Si alguien cambió el recurso mientras tanto → `412`.
   Sin `If-Match` en esos endpoints → `428`.
 - Es lo que garantiza que el cliente acepta **exactamente** la cotización que
   vio.
@@ -115,7 +125,7 @@ campo:
 |---|---|---|
 | `400` | `INVALID_PARAMETER` | Paginación, filtro u orden inválido |
 | `400` | `MALFORMED_REQUEST` | JSON ilegible |
-| `400` | `IDEMPOTENCY_KEY_REQUIRED` | Falta `Idempotency-Key` donde se exige |
+| `400` | `IDEMPOTENCY_KEY_REQUIRED` | Falta `Idempotency-Key` donde se exige, o no es UUID |
 | `401` | `UNAUTHENTICATED` | Sin sesión o sesión vencida |
 | `403` | `FORBIDDEN` | Autenticado, pero sin permiso (ej. portal fuera de su trabajo) |
 | `404` | `NOT_FOUND` | La ruta no existe (incluye un ID que no es UUID) |
@@ -124,6 +134,7 @@ campo:
 | `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED`, `QUOTE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
 | `409` | `QUOTE_ALREADY_EXISTS` | `PUT` de alta repetido con otro contenido |
 | `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; dar de baja una que no es borrador |
+| `409` | `QUOTE_ALREADY_DECIDED`, `QUOTE_WITHOUT_ITEMS` | Decidir una cotización ya aceptada o rechazada; aceptar una sin partidas |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
 | `412` | `PRECONDITION_FAILED` | `If-Match` mal formado o ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
@@ -251,7 +262,7 @@ decimal con IVA, `"1250.00"`, o `null`; de 0 a 99999999.99), `sortOrder`
 | `PATCH` | `/quotes/{id}` | Merge Patch de fecha, vigencia, descuento y notas (`If-Match`). Con `items` (la lista completa; en Merge Patch un arreglo se reemplaza entero) cambia también las partidas en el mismo guardado, y los totales se validan con el resultado: es lo que usa la pantalla de edición |
 | `PUT` | `/quotes/{id}/items` | Cuerpo `{"items": [...]}`: reemplaza todas las partidas y recalcula totales (`If-Match`) |
 | `DELETE` | `/quotes/{id}` | Baja lógica, solo de borradores (`If-Match`); si no → `409 QUOTE_NOT_DRAFT` |
-| `POST` | `/quotes/{id}/decisions` | *(siguiente paso)* Aceptada o rechazada en persona (`Idempotency-Key`) |
+| `POST` | `/quotes/{id}/decisions` | Respuesta del cliente en persona: `{"decision": "accepted"}` o `{"decision": "rejected", "reason": "…"}`. Exige `If-Match` (la versión que el cliente vio) e `Idempotency-Key`; `200` con la cotización y su `ETag` |
 | `POST` | `/quotes/{id}/work-order` | *(siguiente paso)* Convierte en orden; `201` + `Location`; `409` si ya existe (`Idempotency-Key`) |
 | `POST` | `/quotes/{id}/links` | *(siguiente paso)* Genera link del portal; marca la cotización como enviada. El token solo viene en esta respuesta |
 | `DELETE` | `/portal-links/{id}` | *(siguiente paso)* Revoca un link |
@@ -284,12 +295,23 @@ cotización creada offline no tiene folio hasta que llega al servidor.
 
 **Estados.** `draft` → `sent` → `accepted` | `rejected` | `expired`. Solo
 `draft` y `sent` admiten cambios (si no → `409 QUOTE_LOCKED`); solo `draft`
-se da de baja. Por ahora toda cotización nace en `draft`: enviar y decidir
-llegan con el portal y las decisiones.
+se da de baja. Por ahora toda cotización nace en `draft`: enviar llega con
+el portal.
+
+**Decisiones.** Una cotización en `draft` o `sent` se acepta o se rechaza
+(`decision`: `accepted` o `rejected`; `reason`, hasta 255, solo al rechazar:
+con `accepted` → `422`). Es definitivo: decidir otra vez →
+`409 QUOTE_ALREADY_DECIDED`, y después ya no se cambia
+(`409 QUOTE_LOCKED`) ni se da de baja (`409 QUOTE_NOT_DRAFT`). Una vencida →
+`409 QUOTE_LOCKED`; aceptar una sin partidas →
+`409 QUOTE_WITHOUT_ITEMS`. Se guarda como evidencia la versión que se
+decidió, el canal (`in_person`, después `portal`) y la fecha; la cotización
+toma el estado y `decidedAt`.
 
 **Versión.** Cada cambio guardado sube `version`; `GET`, `POST`, `PUT`,
-`PATCH` y `PUT /items` responden `ETag: "v{version}"`. `PATCH`, `PUT /items`
-y `DELETE` exigen `If-Match` con ese valor: sin él → `428` (antes de validar
+`PATCH`, `PUT /items` y las decisiones responden `ETag: "v{version}"`.
+`PATCH`, `PUT /items`, `DELETE` y las decisiones exigen `If-Match` con ese
+valor: sin él → `428` (antes de validar
 el cuerpo); con un formato que no es `"vN"` o una versión que ya cambió →
 `412 PRECONDITION_FAILED`. La comprobación se repite en la base de datos
 (`UPDATE … WHERE version = ?`), así que dos guardados simultáneos no se
@@ -315,8 +337,8 @@ pisan.
     "version": 3,
     "sentAt": null,
     "decidedAt": null,
-    "createdAt": "2026-12-04T10:30:00-06:00",
-    "updatedAt": "2026-12-04T11:05:00-06:00",
+    "createdAt": "2026-12-04T16:30:00+00:00",
+    "updatedAt": "2026-12-04T17:05:00+00:00",
     "items": [
       {
         "serviceId": "0193a6e0-…",
@@ -332,13 +354,28 @@ pisan.
         "unitPrice": "600.00",
         "amount": "1200.00"
       }
-    ]
+    ],
+    "decision": null
   }
 }
 ```
 
-`items` solo aparece en el detalle (y en las respuestas de escritura); la
-lista no las trae.
+`items` y `decision` solo aparecen en el detalle (y en las respuestas de
+escritura); la lista no los trae. `decision` es `null` mientras el cliente
+no responde; después:
+
+```json
+"decision": {
+  "decision": "rejected",
+  "channel": "in_person",
+  "reason": "Lo hará con su aseguradora",
+  "quoteVersion": 3,
+  "decidedAt": "2026-12-05T16:30:00+00:00"
+}
+```
+
+Fechas con hora en UTC (ISO 8601); las fechas sin hora (`issuedOn`,
+`validUntil`) son del calendario del taller.
 
 ### Órdenes de trabajo
 | Método | Ruta | Descripción |

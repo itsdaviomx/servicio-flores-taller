@@ -73,6 +73,12 @@ final class ApiExceptionRenderer
                 $error->status === 428 ? 'Falta la versión que se edita' : 'La versión no coincide',
                 $error->getMessage(),
             ),
+            $error instanceof IdempotencyFailure => new ProblemDetails(
+                $error->status,
+                $error->errorCode,
+                $error->status === 400 ? 'Falta la clave de idempotencia' : 'Clave de idempotencia reutilizada',
+                $error->getMessage(),
+            ),
             $error instanceof VersionConflict => $this->fromDomain($error, 412, 'La versión no coincide'),
             $error instanceof NotFound => $this->fromDomain($error, 404, 'Recurso no encontrado'),
             $error instanceof InvalidState => $this->fromDomain($error, 409, 'La operación no aplica en el estado actual'),

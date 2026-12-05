@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Workshop\Quotes\Domain;
 
+use DateTimeImmutable;
 use Workshop\Catalog\Domain\ServiceId;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\VehicleId;
@@ -20,6 +21,9 @@ use Workshop\Shared\Domain\VersionConflict;
 final class Quote
 {
     public const MAX_ITEMS = 100;
+
+    /** Decisión tomada desde que se leyó: el repositorio la guarda como evidencia. */
+    private ?QuoteDecision $newDecision = null;
 
     /** @param  list<QuoteItem>  $items */
     private function __construct(
@@ -111,6 +115,38 @@ final class Quote
         $this->totals = self::totalsFor($items, $terms);
         $this->terms = $terms;
         $this->items = $items;
+    }
+
+    /**
+     * El cliente acepta o rechaza la versión leída (la que vio). Es
+     * definitivo: después la cotización ya no cambia.
+     */
+    public function decide(DecisionOutcome $outcome, DecisionChannel $channel, ?string $reason, DateTimeImmutable $at): void
+    {
+        $this->ensureDecidable();
+
+        if ($outcome === DecisionOutcome::Accepted && $this->items === []) {
+            throw QuoteConflict::withoutItems();
+        }
+
+        $this->newDecision = new QuoteDecision($outcome, $channel, $reason, $this->version, $at);
+        $this->status = $outcome->status();
+    }
+
+    public function ensureDecidable(): void
+    {
+        if ($this->status->isDecided()) {
+            throw QuoteConflict::alreadyDecided($this->status);
+        }
+
+        if (! $this->status->allowsDecision()) {
+            throw QuoteConflict::locked($this->status);
+        }
+    }
+
+    public function newDecision(): ?QuoteDecision
+    {
+        return $this->newDecision;
     }
 
     public function ensureVersion(int $expected): void

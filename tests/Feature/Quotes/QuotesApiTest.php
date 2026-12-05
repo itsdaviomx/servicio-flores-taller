@@ -96,6 +96,7 @@ describe('PUT /quotes/{id}', function () use ($twoItems) {
                     ['serviceId' => Ids::PULIDO, 'description' => 'Pulido general', 'quantity' => '1.00', 'unitPrice' => '1200.00', 'amount' => '1200.00'],
                     ['serviceId' => null, 'description' => 'Reparación de defensa', 'quantity' => '2.00', 'unitPrice' => '850.00', 'amount' => '1700.00'],
                 ],
+                'decision' => null,
             ]]);
     });
 

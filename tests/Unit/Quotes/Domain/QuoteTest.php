@@ -6,8 +6,11 @@ use Tests\Support\Ids;
 use Workshop\Catalog\Domain\ServiceId;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\VehicleId;
+use Workshop\Quotes\Domain\DecisionChannel;
+use Workshop\Quotes\Domain\DecisionOutcome;
 use Workshop\Quotes\Domain\Quote;
 use Workshop\Quotes\Domain\QuoteConflict;
+use Workshop\Quotes\Domain\QuoteDecision;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteItem;
 use Workshop\Quotes\Domain\QuoteNumber;
@@ -197,5 +200,67 @@ describe('ciclo de la cotización', function () {
         $quote = draftQuote([item('1', service: Ids::PULIDO), item('2'), item('3', service: Ids::COFRE)]);
 
         expect(array_map(fn (ServiceId $id): string => $id->toString(), $quote->serviceIds()))->toBe([Ids::PULIDO, Ids::COFRE]);
+    });
+});
+
+describe('decisión del cliente', function () {
+    beforeEach(fn () => $this->at = new DateTimeImmutable('2026-12-05 10:30:00'));
+
+    it('al aceptar queda la evidencia de la versión que vio', function (QuoteStatus $status) {
+        $quote = quoteIn($status, [item('100')]);
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at);
+
+        expect($quote->status())->toBe(QuoteStatus::Accepted)
+            ->and($quote->newDecision())->toEqual(new QuoteDecision(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, 3, $this->at));
+    })->with([QuoteStatus::Draft, QuoteStatus::Sent]);
+
+    it('al rechazar guarda el motivo; sin partidas también se puede rechazar', function () {
+        $quote = quoteIn(QuoteStatus::Sent);
+        $quote->decide(DecisionOutcome::Rejected, DecisionChannel::InPerson, 'Le pareció caro', $this->at);
+
+        expect($quote->status())->toBe(QuoteStatus::Rejected)
+            ->and($quote->newDecision()?->reason)->toBe('Le pareció caro');
+    });
+
+    it('no acepta una cotización sin partidas', function () {
+        expect(fn () => quoteIn(QuoteStatus::Draft)->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at))
+            ->toThrow(QuoteConflict::class, 'Una cotización sin partidas no se puede aceptar.');
+    });
+
+    it('la decisión es definitiva y una vencida ya no se decide', function (QuoteStatus $status, string $code) {
+        try {
+            quoteIn($status, [item('100')])->decide(DecisionOutcome::Rejected, DecisionChannel::InPerson, null, $this->at);
+        } catch (QuoteConflict $conflict) {
+            expect($conflict->errorCode())->toBe($code);
+
+            return;
+        }
+
+        throw new LogicException('Se esperaba QuoteConflict.');
+    })->with([
+        [QuoteStatus::Accepted, 'QUOTE_ALREADY_DECIDED'],
+        [QuoteStatus::Rejected, 'QUOTE_ALREADY_DECIDED'],
+        [QuoteStatus::Expired, 'QUOTE_LOCKED'],
+    ]);
+
+    it('una cotización ya decidida no cambia', function () {
+        $quote = quoteIn(QuoteStatus::Draft, [item('100')]);
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at);
+
+        expect(fn () => $quote->replaceItems([item('1')]))->toThrow(QuoteConflict::class, 'La cotización ya está aceptada; no se puede cambiar.');
+    });
+
+    it('el motivo es solo del rechazo y admite hasta 255 caracteres', function () {
+        expect(QuoteDecision::reason('  '))->toBeNull()
+            ->and(QuoteDecision::reason(' Lo hará en otro lado '))->toBe('Lo hará en otro lado')
+            ->and(fn () => QuoteDecision::reason(str_repeat('a', 256)))->toThrow(InvalidValue::class, 'El motivo admite hasta 255 caracteres.')
+            ->and(fn () => new QuoteDecision(DecisionOutcome::Accepted, DecisionChannel::InPerson, 'Sí', 1, $this->at))
+            ->toThrow(InvalidValue::class, 'El motivo solo se indica al rechazar.');
+    });
+
+    it('lee la decisión enviada', function () {
+        expect(DecisionOutcome::fromInput(' rejected '))->toBe(DecisionOutcome::Rejected)
+            ->and(fn () => DecisionOutcome::fromInput(null))->toThrow(InvalidValue::class, 'Falta la decisión: usa accepted o rejected.')
+            ->and(fn () => DecisionOutcome::fromInput('aceptada'))->toThrow(InvalidValue::class, 'Usa accepted o rejected.');
     });
 });
