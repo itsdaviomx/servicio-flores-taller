@@ -10,6 +10,10 @@ use RuntimeException;
 use Workshop\Catalog\Infrastructure\Persistence\ServiceRecord;
 use Workshop\Customers\Infrastructure\Persistence\CustomerRecord;
 use Workshop\Customers\Infrastructure\Persistence\VehicleRecord;
+use Workshop\Payments\Application\CancelPayment;
+use Workshop\Payments\Application\PaymentDetailsInput;
+use Workshop\Payments\Application\PaymentInput;
+use Workshop\Payments\Application\RecordPayment;
 use Workshop\Quotes\Application\DecideQuote;
 use Workshop\Quotes\Application\DecisionInput;
 use Workshop\Quotes\Application\QuoteInput;
@@ -18,6 +22,7 @@ use Workshop\Quotes\Application\QuoteTermsInput;
 use Workshop\Quotes\Application\RegisterQuote;
 use Workshop\Quotes\Domain\DecisionChannel;
 use Workshop\Quotes\Domain\QuoteId;
+use Workshop\Shared\Domain\Money;
 use Workshop\WorkOrders\Application\ChangeWorkOrderStatus;
 use Workshop\WorkOrders\Application\ConvertQuoteToWorkOrder;
 use Workshop\WorkOrders\Application\RegisterWorkOrder;
@@ -25,6 +30,8 @@ use Workshop\WorkOrders\Application\StatusChangeInput;
 use Workshop\WorkOrders\Application\WorkOrderDetailsInput;
 use Workshop\WorkOrders\Application\WorkOrderInput;
 use Workshop\WorkOrders\Application\WorkOrderItemInput;
+use Workshop\WorkOrders\Domain\WorkOrderId;
+use Workshop\WorkOrders\Domain\WorkOrderRepository;
 
 /**
  * Datos falsos para desarrollo local. Credenciales de prueba:
@@ -59,7 +66,8 @@ final class DatabaseSeeder extends Seeder
         ServiceRecord::factory()->count(2)->inactive()->create();
 
         $accepted = $this->seedQuotes(app(RegisterQuote::class), app(DecideQuote::class));
-        $this->seedWorkOrders($accepted, app(ConvertQuoteToWorkOrder::class), app(RegisterWorkOrder::class), app(ChangeWorkOrderStatus::class));
+        [$inPaint, $delivered] = $this->seedWorkOrders($accepted, app(ConvertQuoteToWorkOrder::class), app(RegisterWorkOrder::class), app(ChangeWorkOrderStatus::class));
+        $this->seedPayments($inPaint, $delivered, app(RecordPayment::class), app(CancelPayment::class), app(WorkOrderRepository::class));
     }
 
     /**
@@ -134,8 +142,9 @@ final class DatabaseSeeder extends Seeder
      * sin cotización; una ya pasó su entrega estimada.
      *
      * @param  list<QuoteId>  $accepted
+     * @return array{WorkOrderId, WorkOrderId} la que está en pintura y la entregada
      */
-    private function seedWorkOrders(array $accepted, ConvertQuoteToWorkOrder $convert, RegisterWorkOrder $register, ChangeWorkOrderStatus $change): void
+    private function seedWorkOrders(array $accepted, ConvertQuoteToWorkOrder $convert, RegisterWorkOrder $register, ChangeWorkOrderStatus $change): array
     {
         $today = now(config()->string('workshop.timezone'))->startOfDay();
         $promised = fn (int $days): string => $today->copy()->addDays($days)->toDateString();
@@ -170,5 +179,38 @@ final class DatabaseSeeder extends Seeder
                 $change->handle($id, 1, new StatusChangeInput('bodywork'));
             }
         }
+
+        return [$inPaint, $delivered];
+    }
+
+    /**
+     * Pagos de hoy: la orden entregada quedó liquidada (anticipo por
+     * transferencia y liquidación con tarjeta, facturada); la que está en
+     * pintura tiene su anticipo y un pago capturado dos veces, ya cancelado.
+     * Las órdenes directas todavía deben todo.
+     */
+    private function seedPayments(WorkOrderId $inPaint, WorkOrderId $delivered, RecordPayment $record, CancelPayment $cancel, WorkOrderRepository $orders): void
+    {
+        // La mitad del total en pesos cerrados, y lo que falta.
+        $split = function (WorkOrderId $id) use ($orders): array {
+            $total = ($orders->find($id) ?? throw new RuntimeException('Falta la orden.'))->totals()->total;
+            $deposit = Money::fromCents(intdiv($total->cents(), 200) * 100);
+
+            return [$deposit->toDecimal(), $total->subtract($deposit)->toDecimal()];
+        };
+
+        [$deposit] = $split($inPaint);
+        $record->handle($inPaint, new PaymentInput($deposit, new PaymentDetailsInput(method: 'cash', isDeposit: true)));
+        $twice = $record->handle($inPaint, new PaymentInput($deposit, new PaymentDetailsInput(method: 'cash', isDeposit: true)));
+        $cancel->handle($twice, 1, 'Se capturó dos veces');
+
+        [$deposit, $rest] = $split($delivered);
+        $record->handle($delivered, new PaymentInput($deposit, new PaymentDetailsInput(method: 'transfer', isDeposit: true)));
+        $record->handle($delivered, new PaymentInput($rest, new PaymentDetailsInput(
+            method: 'card',
+            invoiced: true,
+            invoiceNumber: 'A-1001',
+            notes: 'Liquidación al entregar',
+        )));
     }
 }

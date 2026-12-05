@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Database\Seeders\DatabaseSeeder;
+use Workshop\Payments\Infrastructure\Persistence\PaymentRecord;
 use Workshop\Quotes\Infrastructure\Persistence\QuoteDecisionRecord;
 use Workshop\Quotes\Infrastructure\Persistence\QuoteRecord;
 use Workshop\WorkOrders\Infrastructure\Persistence\WorkOrderRecord;
@@ -35,6 +36,17 @@ it('llena la base de demostración con cotizaciones válidas y folios en orden',
         ->and($orders->pluck('status')->all())->toBe(['paint', 'delivered', 'received', 'bodywork'])
         ->and($orders->first()?->hold_reason)->toBe('parts')
         ->and($orders->whereNotNull('quote_id')->count())->toBe(2);
+
+    // La entregada quedó liquidada; la de pintura tiene anticipo y un pago cancelado.
+    $payments = PaymentRecord::query()->get()->groupBy('work_order_id');
+    $active = fn (string $order) => $payments[$order]->whereNull('cancelled_at');
+    [$inPaint, $delivered] = [$orders[0], $orders[1]];
+
+    expect($payments)->toHaveCount(2)
+        ->and($active($delivered->id)->sum(fn (PaymentRecord $payment): float => (float) $payment->amount))->toEqualWithDelta((float) $delivered->total, 0.001)
+        ->and($active($delivered->id)->where('invoiced', true)->count())->toBe(1)
+        ->and($payments[$inPaint->id]->whereNotNull('cancelled_at')->count())->toBe(1)
+        ->and($active($inPaint->id)->sole()->is_deposit)->toBeTrue();
 
     $quotes->each(function (QuoteRecord $quote): void {
         expect($quote->items)->not->toBeEmpty()
