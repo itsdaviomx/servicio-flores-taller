@@ -182,7 +182,7 @@ describe('cambios con versión', function () {
             items: [line('1000', service: Ids::PULIDO), line('500')],
             terms: new QuoteTermsInput(validUntil: '2026-12-19', discount: '100', notes: 'Incluye pulido'),
         ));
-        $this->patch = new PatchQuote($this->quotes);
+        $this->patch = new PatchQuote($this->quotes, new QuoteItemsParser($this->references));
         $this->replace = new ReplaceQuoteItems($this->quotes, new QuoteItemsParser($this->references));
     });
 
@@ -230,6 +230,37 @@ describe('cambios con versión', function () {
         ));
 
         expect(fn () => $this->patch->handle($this->id, 1, ['notes' => 'Otra']))->toThrow(QuoteConflict::class);
+    });
+
+    it('PatchQuote cambia condiciones y partidas juntas, validando solo el resultado', function () {
+        // Por separado no cabría: con 50 de subtotal, el descuento actual (100) es mayor.
+        $this->patch->handle($this->id, 1, ['discount' => '20'], [line('50', description: 'Pulido de faros')]);
+
+        $quote = $this->quotes->stored(Ids::QUOTE);
+
+        expect($quote?->version())->toBe(2)
+            ->and(count($quote?->items() ?? []))->toBe(1)
+            ->and($quote?->terms()->notes)->toBe('Incluye pulido')
+            ->and($quote?->totals()->total->toDecimal())->toBe('30.00');
+    });
+
+    it('PatchQuote reporta juntos los errores de condiciones y partidas', function () {
+        $errors = validationErrors(fn () => $this->patch->handle($this->id, 1, ['issuedOn' => 'mañana'], [
+            line(null),
+            line('10', service: Ids::OTHER_QUOTE),
+        ]));
+
+        expect($errors)->toBe([
+            'issuedOn' => ['"mañana" no es una fecha válida: usa AAAA-MM-DD.'],
+            'items.0.unitPrice' => ['Falta el precio.'],
+            'items.1.serviceId' => ['El servicio no existe o fue dado de baja.'],
+        ])->and($this->quotes->stored(Ids::QUOTE)?->version())->toBe(1);
+    });
+
+    it('PatchQuote avisa en las partidas si el descuento sin cambios ya no cabe', function () {
+        $errors = validationErrors(fn () => $this->patch->handle($this->id, 1, ['notes' => 'Otra'], [line('50')]));
+
+        expect($errors)->toBe(['items' => ['El descuento (100.00) no puede ser mayor que el subtotal (50.00).']]);
     });
 
     it('ReplaceQuoteItems reemplaza todas las partidas y recalcula', function () {

@@ -293,14 +293,39 @@ describe('PATCH /quotes/{id}', function () use ($twoItems) {
             ->assertJsonPath('code', 'PRECONDITION_FAILED');
     });
 
-    it('el vehículo, las partidas y el estado no se cambian por PATCH', function () {
-        patchQuote(Ids::QUOTE, ['vehicleId' => Ids::JETTA, 'items' => [], 'status' => 'accepted'])
+    it('el vehículo y el estado no se cambian por PATCH', function () {
+        patchQuote(Ids::QUOTE, ['vehicleId' => Ids::JETTA, 'status' => 'accepted'])
             ->assertUnprocessable()
             ->assertJsonPath('errors', [
                 'vehicleId' => ['Este campo no existe en este endpoint.'],
-                'items' => ['Este campo no existe en este endpoint.'],
                 'status' => ['Este campo no existe en este endpoint.'],
             ]);
+    });
+
+    it('con items reemplaza las partidas en el mismo guardado', function () {
+        patchQuote(Ids::QUOTE, [
+            'discount' => '50',
+            'items' => [['description' => 'Pulido de faros', 'quantity' => '2', 'unitPrice' => '150']],
+        ])
+            ->assertOk()
+            ->assertHeader('ETag', '"v2"')
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.amount', '300.00')
+            ->assertJsonPath('data.subtotal', '300.00')
+            ->assertJsonPath('data.total', '250.00')
+            ->assertJsonPath('data.notes', 'Incluye pulido');
+    });
+
+    it('items debe ser la lista completa de partidas válidas', function () {
+        patchQuote(Ids::QUOTE, ['items' => null])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.items', ['Debe ser una lista.']);
+
+        patchQuote(Ids::QUOTE, ['items' => [['description' => 'Pulido', 'unitPrice' => '10', 'price' => '9']]])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors', ['items.0.price' => ['Este campo no existe en una partida.']]);
+
+        $this->assertSame(1, QuoteRecord::query()->findOrFail(Ids::QUOTE)->version);
     });
 
     it('valida las reglas con el resultado del cambio', function () {
