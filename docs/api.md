@@ -43,7 +43,8 @@ crean**. Por ejemplo, avanzar una orden es
 
 ### Paginación, filtros y orden
 
-- Toda colección está paginada: `?page=1&perPage=20`. La primera página es `1`;
+- Toda colección está paginada: `?page=1&perPage=20`. La única excepción es
+  un reporte de un periodo cerrado (`/reports/payments`: un mes completo). La primera página es `1`;
   `perPage` va de 1 a 100 (por defecto 20). Fuera de rango → `400`.
 - `meta`: `currentPage`, `perPage`, `total`, `lastPage`.
   `links`: `first`, `prev`, `next`, `last`.
@@ -85,9 +86,10 @@ debe duplicarse:
 
 ### Concurrencia optimista
 
-- Cotizaciones y órdenes tienen `version`. Su `GET` devuelve `ETag: "v7"`.
+- Cotizaciones, órdenes y pagos tienen `version`. Su `GET` devuelve `ETag: "v7"`.
 - `PATCH`, `PUT /items`, `DELETE`, las decisiones (en persona y del
-  portal) y los cambios de etapa llevan `If-Match: "v7"`. Si alguien cambió el recurso mientras tanto → `412`.
+  portal), los cambios de etapa y la cancelación de un pago llevan
+  `If-Match: "v7"`. Si alguien cambió el recurso mientras tanto → `412`.
   Sin `If-Match` en esos endpoints → `428`.
 - Es lo que garantiza que el cliente acepta **exactamente** la cotización que
   vio.
@@ -130,14 +132,17 @@ campo:
 | `401` | `UNAUTHENTICATED` | Sin sesión o sesión vencida |
 | `403` | `FORBIDDEN` | Autenticado, pero sin permiso (ej. portal fuera de su trabajo) |
 | `404` | `NOT_FOUND` | La ruta no existe (incluye un ID que no es UUID) |
-| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, `QUOTE_NOT_FOUND`, … | El recurso no existe o fue dado de baja |
+| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, `QUOTE_NOT_FOUND`, `WORK_ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND` | El recurso no existe o fue dado de baja |
 | `405` | `METHOD_NOT_ALLOWED` | Con cabecera `Allow` |
+| `406` | `NOT_ACCEPTABLE` | El reporte de pagos se pidió en un formato que no es JSON ni CSV |
 | `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED`, `QUOTE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
 | `409` | `QUOTE_ALREADY_EXISTS` | `PUT` de alta repetido con otro contenido |
 | `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; dar de baja una que no es borrador |
 | `409` | `QUOTE_ALREADY_DECIDED`, `QUOTE_WITHOUT_ITEMS` | Decidir una cotización ya aceptada o rechazada; aceptar una sin partidas |
 | `409` | `QUOTE_NOT_ACCEPTED`, `QUOTE_ALREADY_CONVERTED`, `VEHICLE_DELETED` | Convertir en orden una cotización que no está aceptada, que ya se convirtió o cuyo vehículo se dio de baja |
 | `409` | `WORK_ORDER_CLOSED` | Cambiar una orden entregada o cancelada |
+| `409` | `WORK_ORDER_CANCELLED` | Registrar un pago en una orden cancelada |
+| `409` | `PAYMENT_CANCELLED` | Corregir o volver a cancelar un pago cancelado |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
 | `412` | `PRECONDITION_FAILED` | `If-Match` mal formado o ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
@@ -164,7 +169,8 @@ campo:
 ### Negociación de contenido
 
 El reporte de pagos responde JSON o CSV según `Accept`
-(`application/json` o `text/csv`). Otro `Accept` → `406`.
+(`application/json` o `text/csv`; sin `Accept` o con `*/*`, JSON) y lo
+avisa con `Vary: Accept`. Otro `Accept` → `406 NOT_ACCEPTABLE`.
 
 ## Autenticación
 
@@ -385,7 +391,7 @@ Fechas con hora en UTC (ISO 8601); las fechas sin hora (`issuedOn`,
 ### Órdenes de trabajo
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/work-orders` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas; `filter[status]` (una etapa, u `open` = las que siguen en el taller), `filter[customerId]`, `filter[vehicleId]`, `filter[overdue]=true` (abiertas con entrega estimada antes de hoy). `sort`: `receivedAt`, `promisedOn` (las que no tienen fecha van al final), `number`, `total` (defecto `-receivedAt`) |
+| `GET` | `/work-orders` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas; `filter[status]` (una etapa, u `open` = las que siguen en el taller), `filter[customerId]`, `filter[vehicleId]`, `filter[overdue]=true` (abiertas con entrega estimada antes de hoy), `filter[owing]=true` (no canceladas con saldo pendiente, entregadas incluidas). `sort`: `receivedAt`, `promisedOn` (las que no tienen fecha van al final), `number`, `total` (defecto `-receivedAt`) |
 | `POST` | `/work-orders` | Orden sin cotización previa (`Idempotency-Key`): `201` + `Location` + `ETag` |
 | `POST` | `/quotes/{id}/work-order` | El carro de una cotización aceptada llega (`Idempotency-Key`): copia cliente, vehículo, partidas y descuento; el cuerpo trae solo la recepción. `201` + `Location` + `ETag` |
 | `GET` | `/work-orders/{id}` | Detalle con partidas; `ETag` |
@@ -413,6 +419,8 @@ Campos de escritura:
   alterar lo cotizado).
 
 `receivedAt` (llegada) lo pone el servidor; `deliveredAt`, al entregar.
+`paid` (suma de los pagos no cancelados) y `balance` (`total − paid`;
+negativo si se pagó de más) se calculan al leer: ver [Pagos](#pagos).
 
 **Folio.** `ORD-AAAA-NNNN`, consecutivo por año, con las mismas reglas que
 el de cotización.
@@ -465,6 +473,8 @@ tiene `fromStatus: null`. Las órdenes no se borran: se cancelan con motivo.
     "subtotal": "3700.00",
     "discount": "200.00",
     "total": "3500.00",
+    "paid": "1500.00",
+    "balance": "2000.00",
     "notes": null,
     "version": 3,
     "createdAt": "2026-12-05T16:30:00+00:00",
@@ -494,10 +504,104 @@ tiene `fromStatus: null`. Las órdenes no se borran: se cancelan con motivo.
 ### Pagos
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/work-orders/{id}/payments` | Pagos de una orden |
-| `POST` | `/work-orders/{id}/payments` | Registrar pago (`Idempotency-Key`); responde con el saldo nuevo |
-| `PATCH` | `/payments/{id}` | Marcar facturado y folio de factura |
-| `DELETE` | `/payments/{id}` | Cancelar pago (queda en bitácora) |
+| `GET` | `/work-orders/{id}/payments` | Pagos de la orden, cancelados incluidos, paginados; `sort=paidOn` del primero al último (defecto) o `-paidOn` |
+| `POST` | `/work-orders/{id}/payments` | Registrar anticipo, abono o liquidación (`Idempotency-Key`): `201` + `Location` + `ETag`, con el saldo nuevo de la orden |
+| `GET` | `/payments/{id}` | Detalle; `ETag` |
+| `PATCH` | `/payments/{id}` | Merge Patch de fecha, forma de pago, anticipo, factura y notas (`If-Match`) |
+| `POST` | `/payments/{id}/cancellation` | Cancelar con motivo (`If-Match`); `200` con el pago cancelado |
+
+Campos de escritura:
+
+- `amount` (obligatorio en el alta, texto: `"1500.00"`): mayor que 0, hasta
+  `99999999.99`, con IVA incluido. **No cambia**: un pago mal capturado se
+  cancela y se registra otro (`PATCH` con `amount` → `422`), así el saldo
+  siempre tiene historia.
+- `paidOn` (`AAAA-MM-DD`): el día en que entró el dinero. Sin él, hoy en el
+  calendario del taller. Puede ser atrasado, nunca futuro.
+- `method` (obligatorio): `cash`, `transfer` o `card`.
+- `isDeposit` (defecto `false`): anticipo.
+- `invoiced` (defecto `false`) e `invoiceNumber` (hasta 40: folio o UUID del
+  CFDI): el folio solo existe si el pago se facturó; quitar la factura
+  exige quitar también el folio.
+- `notes` (hasta 255).
+
+**Qué órdenes reciben pagos.** Cualquiera que exista (`404
+WORK_ORDER_NOT_FOUND`) y no esté cancelada (`409 WORK_ORDER_CANCELLED`).
+Una entregada sí: el carro se fue a crédito. Pagar de más se permite y se ve
+como saldo negativo.
+
+**Cancelar.** Cuerpo `{ "reason": "Se capturó dos veces" }` (obligatorio,
+hasta 255). El pago queda visible con `cancelledAt` y
+`cancellationReason`, deja de contar en el saldo y en el reporte, y ya no
+cambia (`409 PAYMENT_CANCELLED`).
+
+Cada pago trae la cuenta de su orden después de todos los pagos vigentes:
+
+```json
+{
+  "data": {
+    "id": "0193a6f4-…",
+    "workOrder": { "id": "0193a6f3-…", "number": "ORD-2026-0007", "total": "3500.00", "paid": "1500.00", "balance": "2000.00" },
+    "amount": "1500.00",
+    "paidOn": "2026-12-05",
+    "method": "cash",
+    "isDeposit": true,
+    "invoiced": false,
+    "invoiceNumber": null,
+    "notes": "Para refacciones",
+    "cancelledAt": null,
+    "cancellationReason": null,
+    "version": 1,
+    "createdAt": "2026-12-05T16:30:00+00:00",
+    "updatedAt": "2026-12-05T16:30:00+00:00"
+  }
+}
+```
+
+**Reporte para la contadora.** `GET /reports/payments?month=2026-12` (sin
+`month`, el mes en curso del taller; mal escrito → `400`): pagos no
+cancelados con `paidOn` dentro del mes, por fecha, con su orden, cliente
+(nombre y RFC) y vehículo. Cada pago se separa en `base` e `tax` (IVA) con
+la tasa configurada; los totales suman cada columna, así cuadran con la
+hoja centavo por centavo.
+
+```json
+{
+  "data": {
+    "month": "2026-12",
+    "taxRate": "0.16",
+    "count": 1,
+    "total": "1000.00",
+    "base": "862.07",
+    "tax": "137.93",
+    "payments": [
+      {
+        "id": "0193a6f4-…",
+        "paidOn": "2026-12-01",
+        "workOrderId": "0193a6f3-…",
+        "workOrderNumber": "ORD-2026-0007",
+        "customerName": "Ana López",
+        "customerTaxId": "LOAA800101AB1",
+        "vehicle": { "make": "Nissan", "model": "Versa", "year": 2019, "plate": "TNM1234" },
+        "method": "cash",
+        "isDeposit": true,
+        "invoiced": false,
+        "invoiceNumber": null,
+        "amount": "1000.00",
+        "base": "862.07",
+        "tax": "137.93"
+      }
+    ]
+  }
+}
+```
+
+Con `Accept: text/csv` llega como archivo `pagos-2026-12.csv` para Excel:
+UTF-8 con BOM, separado por comas, una fila por pago y sin fila de totales.
+Columnas: Fecha, Folio, Cliente, RFC, Vehículo, Forma de pago, Anticipo,
+Facturado, Folio de factura, Monto, Base, IVA. Un texto capturado que
+empieza como fórmula (`=`, `+`, `-`, `@`) sale con un apóstrofo delante
+para que Excel no lo ejecute.
 
 ### Fotos
 | Método | Ruta | Descripción |
@@ -511,7 +615,7 @@ tiene `fromStatus: null`. Las órdenes no se borran: se cancelan con motivo.
 | Método | Ruta | Descripción |
 |---|---|---|
 | `GET` | `/dashboard` | Carros en proceso, entregas próximas, con colaboradores, saldos pendientes |
-| `GET` | `/reports/payments?month=2026-12` | Ingresos del mes; JSON o CSV según `Accept` |
+| `GET` | `/reports/payments?month=2026-12` | Ingresos del mes con IVA desglosado; JSON o CSV según `Accept` (ver [Pagos](#pagos)) |
 | `GET` | `/audit-logs` | Bitácora; `filter[entity]`, `filter[entityId]` |
 
 ### Portal del cliente
