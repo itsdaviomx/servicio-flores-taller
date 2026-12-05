@@ -209,10 +209,24 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   "atrás" y los enlaces conservan la lista. Los controles son comunes
   (`shared/ui/list.tsx`).
 - **Dinero:** la API lo manda como texto decimal y `formatMoney` lo agrupa
-  como texto ("1250.00" → "$1,250.00"), sin pasar por `float`.
+  como texto ("1250.00" → "$1,250.00"), sin pasar por `float`. Los totales
+  que se ven mientras se captura una cotización se calculan en centavos con
+  `BigInt` (`shared/money.ts`) y con el mismo redondeo que el servidor; al
+  guardar, el servidor recalcula y su resultado es el que se muestra.
+- **Fechas sin hora** (`"2026-12-04"`) con `formatCalendarDate`, que no las
+  corre un día por la zona horaria.
+- **Cotizaciones:** una sola pantalla para alta y edición. El alta usa `PUT`
+  con UUID; la edición manda un solo `PATCH` con las condiciones que
+  cambiaron y, si cambiaron, todas las partidas, con `If-Match` de la versión
+  que se abrió. Si alguien más la guardó mientras tanto (`412`), el
+  formulario lo dice y ofrece cargar la versión actual. Los errores
+  `items.N.campo` se ubican en la partida que estaba en esa posición al
+  enviar, aunque después se quiten partidas. Los servicios se eligen del
+  catálogo en un panel (`shared/ui/Sheet.tsx`), varios a la vez.
 - **Navegación:** barra lateral en iPad y computadora; en el celular, menú
   inferior con cinco secciones. Lo que no cabe ahí (el catálogo) se abre
-  desde Inicio.
+  desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven
+  sus cotizaciones recientes.
 
 ## Portal del cliente
 

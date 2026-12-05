@@ -5,6 +5,7 @@
  * - Escrituras con el token CSRF de la cookie XSRF-TOKEN; si venció (419),
  *   pide uno nuevo y reintenta una vez.
  * - PATCH como JSON Merge Patch (RFC 7396).
+ * - `If-Match` en las escrituras que lo piden (concurrencia optimista).
  * - Errores RFC 9457 → ApiError, con los errores por campo listos para el
  *   formulario.
  */
@@ -21,6 +22,14 @@ interface RequestOptions {
     query?: QueryParams | undefined;
     body?: unknown;
     signal?: AbortSignal | undefined;
+    /** Cabeceras propias del endpoint, como `If-Match`. */
+    headers?: Record<string, string> | undefined;
+}
+
+/** Opciones de una escritura. */
+export interface WriteOptions {
+    /** ETag de la versión que se editó (`"v3"`): si ya cambió, el servidor responde 412. */
+    ifMatch?: string | undefined;
 }
 
 export class ApiError extends Error {
@@ -140,7 +149,7 @@ async function toApiError(response: Response): Promise<ApiError> {
 
 async function send(method: Method, path: string, options: RequestOptions, retried = false): Promise<Response> {
     const writes = method !== 'GET';
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { ...options.headers, Accept: 'application/json' };
 
     if (writes) {
         await ensureCsrfCookie();
@@ -202,13 +211,20 @@ async function request<T>(method: Method, path: string, options: RequestOptions 
     return (await response.json()) as T;
 }
 
+function writeHeaders(options: WriteOptions | undefined): Record<string, string> | undefined {
+    return options?.ifMatch === undefined ? undefined : { 'If-Match': options.ifMatch };
+}
+
 export const api = {
-    get: <T>(path: string, options?: Omit<RequestOptions, 'body'>) => request<T>('GET', path, options),
+    get: <T>(path: string, options?: Pick<RequestOptions, 'query' | 'signal'>) => request<T>('GET', path, options),
     post: <T>(path: string, body: unknown) => request<T>('POST', path, { body }),
-    put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),
+    put: <T>(path: string, body: unknown, options?: WriteOptions) =>
+        request<T>('PUT', path, { body, headers: writeHeaders(options) }),
     /** JSON Merge Patch: solo lo que cambia; `null` borra el valor. */
-    patch: <T>(path: string, changes: Record<string, unknown>) => request<T>('PATCH', path, { body: changes }),
-    delete: (path: string) => request<undefined>('DELETE', path),
+    patch: <T>(path: string, changes: Record<string, unknown>, options?: WriteOptions) =>
+        request<T>('PATCH', path, { body: changes, headers: writeHeaders(options) }),
+    delete: (path: string, options?: WriteOptions) =>
+        request<undefined>('DELETE', path, { headers: writeHeaders(options) }),
 };
 
 /** `{ data: … }` de un recurso individual. */

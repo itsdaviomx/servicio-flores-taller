@@ -246,9 +246,9 @@ decimal con IVA, `"1250.00"`, o `null`; de 0 a 99999999.99), `sortOrder`
 |---|---|---|
 | `GET` | `/quotes` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas (`tnm-12` encuentra `TNM1234`); `filter[status]`, `filter[customerId]`, `filter[vehicleId]`. `sort`: `createdAt`, `issuedOn`, `number`, `total` (defecto `-createdAt`) |
 | `POST` | `/quotes` | Alta con ID del servidor: borrador con folio. `201` + `Location` + `ETag` |
-| `PUT` | `/quotes/{id}` | Alta con UUID del iPad (offline): `201` la primera vez. Repetida con el mismo contenido → `200` sin cambios; con otro contenido → `409 QUOTE_ALREADY_EXISTS` (los cambios van por `PATCH` y `PUT /items`); ID de una cotización dada de baja → `409 QUOTE_DELETED` |
+| `PUT` | `/quotes/{id}` | Alta con UUID del iPad (offline): `201` la primera vez. Repetida con el mismo contenido → `200` sin cambios; con otro contenido → `409 QUOTE_ALREADY_EXISTS` (los cambios van por `PATCH`); ID de una cotización dada de baja → `409 QUOTE_DELETED` |
 | `GET` | `/quotes/{id}` | Detalle con partidas; devuelve `ETag` |
-| `PATCH` | `/quotes/{id}` | Merge Patch de fecha, vigencia, descuento y notas (`If-Match`). Recalcula totales |
+| `PATCH` | `/quotes/{id}` | Merge Patch de fecha, vigencia, descuento y notas (`If-Match`). Con `items` (la lista completa; en Merge Patch un arreglo se reemplaza entero) cambia también las partidas en el mismo guardado, y los totales se validan con el resultado: es lo que usa la pantalla de edición |
 | `PUT` | `/quotes/{id}/items` | Cuerpo `{"items": [...]}`: reemplaza todas las partidas y recalcula totales (`If-Match`) |
 | `DELETE` | `/quotes/{id}` | Baja lógica, solo de borradores (`If-Match`); si no → `409 QUOTE_NOT_DRAFT` |
 | `POST` | `/quotes/{id}/decisions` | *(siguiente paso)* Aceptada o rechazada en persona (`Idempotency-Key`) |

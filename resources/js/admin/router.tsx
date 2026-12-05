@@ -10,6 +10,9 @@ import { EditVehiclePage, NewVehiclePage } from './customers/VehicleFormPage';
 import { VehiclesPage } from './customers/VehiclesPage';
 import { LoginPage } from './LoginPage';
 import { ComingSoonPage, HomePage, NotFoundPage, RouteErrorPage } from './pages';
+import { EditQuotePage, NewQuotePage } from './quotes/QuoteFormPage';
+import { QuoteDetailPage } from './quotes/QuoteDetailPage';
+import { QuotesPage } from './quotes/QuotesPage';
 import { RequireSession } from './session';
 
 /** Rutas de la app interna. Laravel entrega el mismo HTML en todas (routes/web.php). */
@@ -32,7 +35,10 @@ export const router = createBrowserRouter([
             { path: 'clientes/:customerId/vehiculos/nuevo', element: <NewVehiclePage /> },
             { path: 'vehiculos', element: <VehiclesPage /> },
             { path: 'vehiculos/:vehicleId/editar', element: <EditVehiclePage /> },
-            { path: 'cotizaciones', element: <ComingSoonPage title="Cotizaciones" /> },
+            { path: 'cotizaciones', element: <QuotesPage /> },
+            { path: 'cotizaciones/nueva', element: <NewQuotePage /> },
+            { path: 'cotizaciones/:quoteId', element: <QuoteDetailPage /> },
+            { path: 'cotizaciones/:quoteId/editar', element: <EditQuotePage /> },
             { path: 'ordenes', element: <ComingSoonPage title="Órdenes de trabajo" /> },
             { path: 'colaboradores', element: <ComingSoonPage title="Colaboradores" /> },
             { path: 'catalogo', element: <CatalogPage /> },

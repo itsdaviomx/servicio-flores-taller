@@ -13,9 +13,10 @@ export function HomePage() {
         <>
             <PageHeader title={`Hola, ${session.data?.name ?? ''}`} subtitle="Resumen del taller" />
             <div className="flex flex-wrap gap-3">
-                <LinkButton to="/clientes/nuevo" variant="primary">
-                    Nuevo cliente
+                <LinkButton to="/cotizaciones/nueva" variant="primary">
+                    Nueva cotización
                 </LinkButton>
+                <LinkButton to="/clientes/nuevo">Nuevo cliente</LinkButton>
                 <LinkButton to="/clientes">Buscar cliente</LinkButton>
                 <LinkButton to="/vehiculos">Buscar por placas</LinkButton>
                 <LinkButton to="/catalogo">Catálogo de servicios</LinkButton>

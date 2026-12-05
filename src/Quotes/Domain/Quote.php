@@ -88,17 +88,28 @@ final class Quote
 
     public function changeTerms(QuoteTerms $terms): void
     {
-        $this->ensureChangesAllowed();
-        $this->totals = self::totalsFor($this->items, $terms);
-        $this->terms = $terms;
+        $this->revise($terms, $this->items);
     }
 
     /** @param  list<QuoteItem>  $items */
     public function replaceItems(array $items): void
     {
+        $this->revise($this->terms, $items);
+    }
+
+    /**
+     * Condiciones y partidas juntas: los totales se validan una sola vez con
+     * el resultado (bajar el descuento y quitar partidas a la vez es válido
+     * aunque cada cambio por separado no lo fuera).
+     *
+     * @param  list<QuoteItem>  $items
+     */
+    public function revise(QuoteTerms $terms, array $items): void
+    {
         $this->ensureChangesAllowed();
         $items = self::checkedItems($items);
-        $this->totals = self::totalsFor($items, $this->terms);
+        $this->totals = self::totalsFor($items, $terms);
+        $this->terms = $terms;
         $this->items = $items;
     }
 

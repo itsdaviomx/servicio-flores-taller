@@ -92,7 +92,7 @@ final readonly class QuoteController
     public function patch(QuotePatchRequest $request, string $quote, PatchQuote $patch): JsonResponse
     {
         $id = QuoteId::fromString($quote);
-        $patch->handle($id, EntityTag::expectedVersion($request), $request->changes());
+        $patch->handle($id, EntityTag::expectedVersion($request), $request->changes(), $request->items());
 
         return $this->respondWith($id);
     }
