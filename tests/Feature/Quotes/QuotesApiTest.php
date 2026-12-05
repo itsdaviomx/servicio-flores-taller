@@ -288,7 +288,7 @@ describe('PATCH /quotes/{id}', function () use ($twoItems) {
         patchQuote(Ids::QUOTE, ['notes' => 'Segunda'])
             ->assertStatus(412)
             ->assertJsonPath('code', 'PRECONDITION_FAILED')
-            ->assertJsonPath('detail', 'La cotización cambió desde que la abriste (editabas la versión 1; ahora es la 2). Vuelve a cargarla.');
+            ->assertJsonPath('detail', 'La cotización cambió mientras lo editabas (tenías la versión 1; ahora es la 2). Vuelve a cargar la versión actual.');
 
         $this->json('PATCH', '/api/v1/quotes/'.Ids::QUOTE, ['notes' => 'x'], ['CONTENT_TYPE' => 'application/merge-patch+json', 'If-Match' => '*'])
             ->assertStatus(412)

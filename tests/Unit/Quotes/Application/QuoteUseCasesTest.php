@@ -206,7 +206,7 @@ describe('cambios con versión', function () {
         $this->patch->handle($this->id, 1, ['notes' => 'Primera']);
 
         expect(fn () => $this->patch->handle($this->id, 1, ['discount' => 'mucho']))
-            ->toThrow(VersionConflict::class, 'La cotización cambió desde que la abriste (editabas la versión 1; ahora es la 2). Vuelve a cargarla.');
+            ->toThrow(VersionConflict::class, 'La cotización cambió mientras lo editabas (tenías la versión 1; ahora es la 2). Vuelve a cargar la versión actual.');
     });
 
     it('PatchQuote valida el resultado: fecha obligatoria, vigencia y descuento', function () {

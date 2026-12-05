@@ -187,7 +187,7 @@ describe('cambios', function () {
 
     it('exige la versión que se leyó', function () {
         expect(fn () => orderIn(WorkOrderStatus::Paint)->ensureVersion(2))
-            ->toThrow(VersionConflict::class, 'La orden cambió desde que la abriste (editabas la versión 2; ahora es la 3). Vuelve a cargarla.');
+            ->toThrow(VersionConflict::class, 'La orden cambió mientras lo editabas (tenías la versión 2; ahora es la 3). Vuelve a cargar la versión actual.');
     });
 
     it('el folio tiene la forma ORD-AAAA-NNNN', function () {
