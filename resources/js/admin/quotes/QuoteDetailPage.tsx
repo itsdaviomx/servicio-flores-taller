@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { isApiError } from '@/shared/api/client';
-import { formatCalendarDate, formatMoney } from '@/shared/format';
+import { formatCalendarDate } from '@/shared/format';
 import { Button, LinkButton } from '@/shared/ui/Button';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -11,8 +11,9 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
 import { useDeleteQuote, useQuote, type Quote } from './api';
-import { allowsChanges, formatQuantity, QuoteStatusBadge, quoteListPath, quoteVehicleTitle, Section } from './parts';
 import { CustomerResponse } from './CustomerResponse';
+import { ItemsTable } from './ItemsTable';
+import { allowsChanges, QuoteStatusBadge, quoteListPath, quoteVehicleTitle, Section } from './parts';
 
 export function QuoteDetailPage() {
     const { quoteId = '' } = useParams();
@@ -49,7 +50,6 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
     const [confirming, setConfirming] = useState(false);
 
     const items = quote.items ?? [];
-    const hasDiscount = quote.discount !== '0.00';
 
     function confirmDelete() {
         remove.mutate(quote, {
@@ -97,55 +97,7 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                 </Section>
 
                 <Section title={`Partidas (${items.length})`}>
-                    {items.length === 0 ? (
-                        <p className="text-slate-600">Sin partidas todavía.</p>
-                    ) : (
-                        <table className="w-full text-left">
-                            <thead className="sr-only md:not-sr-only">
-                                <tr className="border-b border-slate-200 text-sm text-slate-600">
-                                    <th scope="col" className="pb-2 font-medium">
-                                        Descripción
-                                    </th>
-                                    <th scope="col" className="pb-2 text-right font-medium">
-                                        Cantidad
-                                    </th>
-                                    <th scope="col" className="pb-2 pl-4 text-right font-medium">
-                                        Precio unitario
-                                    </th>
-                                    <th scope="col" className="pb-2 pl-4 text-right font-medium">
-                                        Importe
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200">
-                                {items.map((item, index) => (
-                                    // Una fila en iPad; en el celular, descripción arriba y números abajo.
-                                    <tr key={index} className="grid grid-cols-[1fr_auto] gap-x-3 py-3 md:table-row">
-                                        <td className="col-span-full break-words text-slate-900 md:py-3 md:pr-4">
-                                            {item.description}
-                                        </td>
-                                        <td className="text-sm text-slate-600 tabular-nums md:py-3 md:text-right md:text-base md:text-slate-900">
-                                            {formatQuantity(item.quantity)}
-                                            <span className="md:hidden"> × {formatMoney(item.unitPrice)}</span>
-                                        </td>
-                                        <td className="hidden tabular-nums md:table-cell md:py-3 md:pl-4 md:text-right">
-                                            {formatMoney(item.unitPrice)}
-                                        </td>
-                                        <td className="text-right font-medium tabular-nums md:py-3 md:pl-4">
-                                            {formatMoney(item.amount)}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    )}
-
-                    <dl className="mt-4 ml-auto max-w-xs space-y-1 border-t border-slate-200 pt-4">
-                        <Total label="Subtotal" amount={quote.subtotal} />
-                        {hasDiscount && <Total label="Descuento" amount={`-${quote.discount}`} />}
-                        <Total label="Total" amount={quote.total} strong />
-                    </dl>
-                    <p className="mt-2 text-right text-sm text-slate-500">Precios con IVA incluido.</p>
+                    <ItemsTable items={items} subtotal={quote.subtotal} discount={quote.discount} total={quote.total} />
                 </Section>
 
                 {(quote.notes !== null || quote.internalNotes !== null) && (
@@ -210,14 +162,5 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                 )}
             </ConfirmDialog>
         </>
-    );
-}
-
-function Total({ label, amount, strong = false }: { label: string; amount: string; strong?: boolean }) {
-    return (
-        <div className={`flex items-center justify-between gap-4 ${strong ? 'text-lg font-semibold' : ''}`}>
-            <dt className={strong ? '' : 'text-slate-600'}>{label}</dt>
-            <dd className="tabular-nums">{formatMoney(amount)}</dd>
-        </div>
     );
 }
