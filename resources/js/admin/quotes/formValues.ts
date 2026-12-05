@@ -42,8 +42,9 @@ export function termValues(quote?: Quote): TermValues {
     };
 }
 
-export function itemRows(quote?: Quote): ItemRow[] {
-    return (quote?.items ?? []).map((item) =>
+/** Partidas de una cotización u orden, listas para editar. */
+export function itemRows(source?: Pick<Quote, 'items'>): ItemRow[] {
+    return (source?.items ?? []).map((item) =>
         newRow({
             serviceId: item.serviceId,
             description: item.description,

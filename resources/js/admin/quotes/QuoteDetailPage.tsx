@@ -84,6 +84,8 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
             <div className="space-y-6">
                 {message !== null && <Banner>{message}</Banner>}
 
+                {quote.status === 'accepted' && <WorkOrderLink quote={quote} />}
+
                 <Section title="Cliente y vehículo">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0">
@@ -162,5 +164,31 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                 )}
             </ConfirmDialog>
         </>
+    );
+}
+
+/** Lo que sigue tras aceptarla: recibir el carro, o la orden que ya se abrió. */
+function WorkOrderLink({ quote }: { quote: Quote }) {
+    const order = quote.workOrder ?? null;
+
+    return (
+        <Section title="Orden de trabajo">
+            {order === null ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-slate-700">Cuando llegue el carro, regístralo para abrir la orden con estas partidas.</p>
+                    <LinkButton to={`/cotizaciones/${quote.id}/recibir`} variant="primary">
+                        Recibir el carro
+                    </LinkButton>
+                </div>
+            ) : (
+                <p className="text-slate-700">
+                    Se abrió la orden{' '}
+                    <Link to={`/ordenes/${order.id}`} className="font-mono font-semibold text-blue-700 hover:underline">
+                        {order.number}
+                    </Link>
+                    .
+                </p>
+            )}
+        </Section>
     );
 }

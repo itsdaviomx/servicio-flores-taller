@@ -7,6 +7,8 @@ interface ConfirmDialogProps {
     title: string;
     children: ReactNode;
     confirmLabel: string;
+    /** Botón para cerrar sin hacer nada; cámbialo si la acción misma es "cancelar algo". */
+    cancelLabel?: string;
     /** Rojo para lo destructivo (por omisión); azul para confirmar algo normal. */
     confirmVariant?: 'danger' | 'primary';
     pending?: boolean;
@@ -23,6 +25,7 @@ export function ConfirmDialog({
     title,
     children,
     confirmLabel,
+    cancelLabel = 'Cancelar',
     confirmVariant = 'danger',
     pending = false,
     onConfirm,
@@ -66,7 +69,7 @@ export function ConfirmDialog({
                 <div className="mt-2 text-slate-700">{children}</div>
                 <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <Button onClick={onCancel} disabled={pending}>
-                        Cancelar
+                        {cancelLabel}
                     </Button>
                     <Button variant={confirmVariant} onClick={onConfirm} disabled={pending}>
                         {pending ? 'Procesando…' : confirmLabel}
