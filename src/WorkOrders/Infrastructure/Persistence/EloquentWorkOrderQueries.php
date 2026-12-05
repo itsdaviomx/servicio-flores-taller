@@ -68,6 +68,12 @@ final class EloquentWorkOrderQueries implements WorkOrderQueries
                 WorkOrderSortField::Number => 'work_orders.number',
                 WorkOrderSortField::Total => 'work_orders.total',
             };
+
+            // Sin entrega estimada, al final en los dos sentidos (MySQL las pone primero al subir).
+            if ($sort->field === WorkOrderSortField::PromisedOn) {
+                $query->orderByRaw('work_orders.promised_on IS NULL');
+            }
+
             $query->orderBy($column, $sort->descending ? 'desc' : 'asc');
         }
 
