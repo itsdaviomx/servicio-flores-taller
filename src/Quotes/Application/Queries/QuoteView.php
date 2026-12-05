@@ -12,7 +12,10 @@ use DateTimeImmutable;
  */
 final readonly class QuoteView
 {
-    /** @param  list<QuoteItemView>|null  $items  solo en el detalle */
+    /**
+     * @param  list<QuoteItemView>|null  $items  solo en el detalle
+     * @param  QuoteDecisionView|null  $decision  solo en el detalle, si ya se decidió
+     */
     public function __construct(
         public string $id,
         public ?string $number,
@@ -37,5 +40,6 @@ final readonly class QuoteView
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
         public ?array $items = null,
+        public ?QuoteDecisionView $decision = null,
     ) {}
 }

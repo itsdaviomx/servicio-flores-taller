@@ -42,6 +42,20 @@ final class QuoteConflict extends InvalidState
         ), 'QUOTE_NOT_DRAFT');
     }
 
+    /** Aceptada o rechazada es definitivo: la decisión no se cambia ni se repite. */
+    public static function alreadyDecided(QuoteStatus $status): self
+    {
+        return new self(sprintf(
+            'La cotización ya está %s; esa decisión es definitiva.',
+            mb_strtolower($status->label()),
+        ), 'QUOTE_ALREADY_DECIDED');
+    }
+
+    public static function withoutItems(): self
+    {
+        return new self('Una cotización sin partidas no se puede aceptar.', 'QUOTE_WITHOUT_ITEMS');
+    }
+
     public function errorCode(): string
     {
         return $this->stableCode;

@@ -10,6 +10,8 @@ use Tests\Support\InMemoryQuoteRepository;
 use Tests\Support\RecordingTransactionRunner;
 use Tests\Support\SequentialIdGenerator;
 use Workshop\Customers\Domain\VehicleId;
+use Workshop\Quotes\Application\DecideQuote;
+use Workshop\Quotes\Application\DecisionInput;
 use Workshop\Quotes\Application\DeleteQuote;
 use Workshop\Quotes\Application\PatchQuote;
 use Workshop\Quotes\Application\PutQuote;
@@ -19,6 +21,8 @@ use Workshop\Quotes\Application\QuoteItemsParser;
 use Workshop\Quotes\Application\QuoteTermsInput;
 use Workshop\Quotes\Application\RegisterQuote;
 use Workshop\Quotes\Application\ReplaceQuoteItems;
+use Workshop\Quotes\Domain\DecisionChannel;
+use Workshop\Quotes\Domain\DecisionOutcome;
 use Workshop\Quotes\Domain\Quote;
 use Workshop\Quotes\Domain\QuoteConflict;
 use Workshop\Quotes\Domain\QuoteId;
@@ -297,4 +301,52 @@ describe('cambios con versión', function () {
             ->and(fn () => (new DeleteQuote($this->quotes))->handle($this->id, 1))
             ->toThrow(QuoteNotFound::class, 'No existe la cotización '.Ids::QUOTE.'.');
     });
+});
+
+describe('DecideQuote', function () {
+    beforeEach(function () {
+        $this->put->handle($this->id, quoteInput(items: [line('1000')]));
+        $this->decide = new DecideQuote($this->quotes, new FixedClock('2026-12-05', '10:30:00'));
+    });
+
+    it('registra la aceptación en persona sobre la versión vista', function () {
+        $this->decide->handle($this->id, 1, new DecisionInput('accepted'), DecisionChannel::InPerson);
+
+        $decisions = $this->quotes->decisions(Ids::QUOTE);
+
+        expect($this->quotes->stored(Ids::QUOTE)?->status())->toBe(QuoteStatus::Accepted)
+            ->and($this->quotes->stored(Ids::QUOTE)?->version())->toBe(2)
+            ->and($decisions)->toHaveCount(1)
+            ->and($decisions[0]->outcome)->toBe(DecisionOutcome::Accepted)
+            ->and($decisions[0]->quoteVersion)->toBe(1)
+            ->and($decisions[0]->decidedAt->format(DATE_ATOM))->toBe('2026-12-05T10:30:00-06:00');
+    });
+
+    it('rechaza con motivo', function () {
+        $this->decide->handle($this->id, 1, new DecisionInput('rejected', ' Le pareció caro '), DecisionChannel::InPerson);
+
+        expect($this->quotes->decisions(Ids::QUOTE)[0]->reason)->toBe('Le pareció caro');
+    });
+
+    it('revisa versión y estado antes de validar', function () {
+        expect(fn () => $this->decide->handle($this->id, 7, new DecisionInput, DecisionChannel::InPerson))
+            ->toThrow(VersionConflict::class);
+
+        $this->decide->handle($this->id, 1, new DecisionInput('rejected'), DecisionChannel::InPerson);
+
+        expect(fn () => $this->decide->handle($this->id, 2, new DecisionInput, DecisionChannel::InPerson))
+            ->toThrow(QuoteConflict::class, 'La cotización ya está rechazada; esa decisión es definitiva.');
+    });
+
+    it('valida la decisión y el motivo', function (DecisionInput $input, array $expected) {
+        expect(validationErrors(fn () => $this->decide->handle($this->id, 1, $input, DecisionChannel::InPerson)))->toBe($expected)
+            ->and($this->quotes->stored(Ids::QUOTE)?->status())->toBe(QuoteStatus::Draft);
+    })->with([
+        'sin decisión' => [new DecisionInput, ['decision' => ['Falta la decisión: usa accepted o rejected.']]],
+        'desconocida' => [new DecisionInput('maybe', str_repeat('x', 256)), [
+            'decision' => ['Usa accepted o rejected.'],
+            'reason' => ['El motivo admite hasta 255 caracteres.'],
+        ]],
+        'motivo al aceptar' => [new DecisionInput('accepted', 'Le urge'), ['reason' => ['El motivo solo se indica al rechazar.']]],
+    ]);
 });

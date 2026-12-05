@@ -10,10 +10,13 @@ use RuntimeException;
 use Workshop\Catalog\Infrastructure\Persistence\ServiceRecord;
 use Workshop\Customers\Infrastructure\Persistence\CustomerRecord;
 use Workshop\Customers\Infrastructure\Persistence\VehicleRecord;
+use Workshop\Quotes\Application\DecideQuote;
+use Workshop\Quotes\Application\DecisionInput;
 use Workshop\Quotes\Application\QuoteInput;
 use Workshop\Quotes\Application\QuoteItemInput;
 use Workshop\Quotes\Application\QuoteTermsInput;
 use Workshop\Quotes\Application\RegisterQuote;
+use Workshop\Quotes\Domain\DecisionChannel;
 
 /**
  * Datos falsos para desarrollo local. Credenciales de prueba:
@@ -47,14 +50,14 @@ final class DatabaseSeeder extends Seeder
         ServiceRecord::factory()->count(18)->create();
         ServiceRecord::factory()->count(2)->inactive()->create();
 
-        $this->seedQuotes(app(RegisterQuote::class));
+        $this->seedQuotes(app(RegisterQuote::class), app(DecideQuote::class));
     }
 
     /**
      * Borradores de las últimas semanas, por el caso de uso: así reciben
      * folio y totales igual que desde la API.
      */
-    private function seedQuotes(RegisterQuote $register): void
+    private function seedQuotes(RegisterQuote $register, DecideQuote $decide): void
     {
         $services = ServiceRecord::query()->where('active', true)->get();
         $vehicles = VehicleRecord::query()->inRandomOrder()->limit(15)->get();
@@ -82,7 +85,7 @@ final class DatabaseSeeder extends Seeder
                 $items[] = new QuoteItemInput(description: 'Material de igualado de color', quantity: '2', unitPrice: '180.00');
             }
 
-            $register->handle(new QuoteInput(
+            $id = $register->handle(new QuoteInput(
                 vehicleId: $vehicle->id,
                 terms: new QuoteTermsInput(
                     issuedOn: $issuedOn->toDateString(),
@@ -92,6 +95,18 @@ final class DatabaseSeeder extends Seeder
                 ),
                 items: $items,
             ));
+
+            // Las más viejas ya tienen respuesta del cliente.
+            $decision = match ($index) {
+                0, 1, 3 => new DecisionInput('accepted'),
+                2 => new DecisionInput('rejected', 'Lo hará con su aseguradora'),
+                4 => new DecisionInput('rejected'),
+                default => null,
+            };
+
+            if ($decision !== null) {
+                $decide->handle($id, 1, $decision, DecisionChannel::InPerson);
+            }
         }
     }
 }

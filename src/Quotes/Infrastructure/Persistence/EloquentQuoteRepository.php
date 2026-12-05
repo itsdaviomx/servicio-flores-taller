@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Workshop\Quotes\Infrastructure\Persistence;
 
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;
 use LogicException;
@@ -48,8 +50,13 @@ final readonly class EloquentQuoteRepository implements QuoteRepository
         $this->connection->transaction(function () use ($quote): void {
             $id = $quote->id()->toString();
 
+            $decision = $quote->newDecision();
+
             if (QuoteRecord::withTrashed()->whereKey($id)->exists()) {
-                $this->updateVersioned($quote, $this->columns($quote));
+                $this->updateVersioned($quote, [
+                    ...$this->columns($quote),
+                    ...($decision === null ? [] : ['decided_at' => self::utc($decision->decidedAt)]),
+                ]);
                 QuoteItemRecord::query()->where('quote_id', $id)->delete();
             } else {
                 $record = new QuoteRecord;
@@ -71,6 +78,18 @@ final readonly class EloquentQuoteRepository implements QuoteRepository
                 $quote->items(),
                 array_keys($quote->items()),
             ));
+
+            if ($decision !== null) {
+                QuoteDecisionRecord::query()->insert([
+                    'id' => (string) Str::uuid7(),
+                    'quote_id' => $id,
+                    'quote_version' => $decision->quoteVersion,
+                    'decision' => $decision->outcome->value,
+                    'channel' => $decision->channel->value,
+                    'reason' => $decision->reason,
+                    'decided_at' => self::utc($decision->decidedAt),
+                ]);
+            }
         });
     }
 
@@ -100,6 +119,12 @@ final readonly class EloquentQuoteRepository implements QuoteRepository
                 ? QuoteNotFound::withId($quote->id())
                 : VersionConflict::on('La cotización', $quote->version(), $current->version);
         }
+    }
+
+    /** La base guarda en UTC, como la aplicación. */
+    private static function utc(DateTimeImmutable $moment): CarbonImmutable
+    {
+        return CarbonImmutable::instance($moment)->utc();
     }
 
     /** @return array<string, string|null> */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use Workshop\Quotes\Domain\Quote;
+use Workshop\Quotes\Domain\QuoteDecision;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteRepository;
 use Workshop\Shared\Domain\VersionConflict;
@@ -20,6 +21,9 @@ final class InMemoryQuoteRepository implements QuoteRepository
 
     /** @var array<string, true> */
     private array $deleted = [];
+
+    /** @var array<string, list<QuoteDecision>> evidencia guardada por cotización */
+    private array $decisions = [];
 
     public function find(QuoteId $id): ?Quote
     {
@@ -40,6 +44,12 @@ final class InMemoryQuoteRepository implements QuoteRepository
 
         if ($stored !== null && $stored->version() !== $quote->version()) {
             throw VersionConflict::on('La cotización', $quote->version(), $stored->version());
+        }
+
+        $decision = $quote->newDecision();
+
+        if ($decision !== null) {
+            $this->decisions[$key][] = $decision;
         }
 
         $this->active[$key] = Quote::restore(
@@ -70,6 +80,12 @@ final class InMemoryQuoteRepository implements QuoteRepository
     public function stored(string $id): ?Quote
     {
         return $this->active[$id] ?? null;
+    }
+
+    /** @return list<QuoteDecision> */
+    public function decisions(string $id): array
+    {
+        return $this->decisions[$id] ?? [];
     }
 
     public function count(): int
