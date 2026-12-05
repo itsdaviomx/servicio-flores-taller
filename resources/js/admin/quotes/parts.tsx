@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type { Quote, QuoteStatus } from './api';
 
 export const STATUS_LABELS: Record<QuoteStatus, string> = {
@@ -50,4 +52,14 @@ export function rememberQuoteList(path: string): void {
 
 export function quoteListPath(): string {
     return lastList;
+}
+
+/** Bloque con título de las pantallas de cotización. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="mb-3 text-lg font-semibold text-slate-900">{title}</h2>
+            {children}
+        </section>
+    );
 }

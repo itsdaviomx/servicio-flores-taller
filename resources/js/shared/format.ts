@@ -16,6 +16,13 @@ export function formatDate(iso: string): string {
     return dateFormat.format(new Date(iso));
 }
 
+const dateTimeFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Un instante de la API (ISO 8601 en UTC) en la hora del dispositivo: "5 dic 2026, 10:30 a.m.". */
+export function formatDateTime(iso: string): string {
+    return dateTimeFormat.format(new Date(iso));
+}
+
 // Una fecha sin hora ("2026-12-04") se interpreta en UTC: en México, `new
 // Date('2026-12-04')` es el 3 por la noche.
 const calendarFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' });
