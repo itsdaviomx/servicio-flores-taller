@@ -85,6 +85,7 @@ src/                        Namespace Workshop\ — el núcleo, por módulo
 │                           Application: paginación, IdGenerator, Clock,
 │                           TransactionRunner. Infrastructure: Problem Details,
 │                           listados, ETag/If-Match, folios (DocumentSequence),
+│                           validación de partidas (LineItemRules),
 │                           middleware (correlation id, cabeceras, JSON).
 ├── Customers/              Clientes y vehículos
 ├── Catalog/                Servicios y precios de referencia
@@ -152,6 +153,14 @@ flowchart LR
   implementa con los repositorios del **dominio** de Clientes y Catálogo.
   Nunca toca sus modelos Eloquent ni sus tablas para escribir; las lecturas
   planas (lista y detalle) sí hacen `JOIN` con `customers` y `vehicles`.
+  Órdenes repite el patrón con sus propios puertos.
+- **Convertir una cotización es asunto de Órdenes.** `WorkOrders` lee la
+  cotización con su puerto `ConvertibleQuotes` (adaptador sobre el
+  `QuoteRepository` del dominio de Cotizaciones) y copia partidas y
+  descuento; Cotizaciones no conoce a Órdenes y solo su lectura hace `JOIN`
+  con `work_orders` para mostrar a qué orden pasó. "Una orden por
+  cotización" se revisa en el caso de uso y lo garantiza el índice único de
+  `quote_id`: si dos conversiones chocan, la segunda es `409`.
 - **Concurrencia optimista en dos capas.** El caso de uso compara la
   versión de `If-Match` con la leída (`VersionConflict` → `412`), y el
   repositorio guarda con `UPDATE … WHERE version = ?`: si otra petición ganó

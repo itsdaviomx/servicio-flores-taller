@@ -17,6 +17,14 @@ use Workshop\Quotes\Application\QuoteItemInput;
 use Workshop\Quotes\Application\QuoteTermsInput;
 use Workshop\Quotes\Application\RegisterQuote;
 use Workshop\Quotes\Domain\DecisionChannel;
+use Workshop\Quotes\Domain\QuoteId;
+use Workshop\WorkOrders\Application\ChangeWorkOrderStatus;
+use Workshop\WorkOrders\Application\ConvertQuoteToWorkOrder;
+use Workshop\WorkOrders\Application\RegisterWorkOrder;
+use Workshop\WorkOrders\Application\StatusChangeInput;
+use Workshop\WorkOrders\Application\WorkOrderDetailsInput;
+use Workshop\WorkOrders\Application\WorkOrderInput;
+use Workshop\WorkOrders\Application\WorkOrderItemInput;
 
 /**
  * Datos falsos para desarrollo local. Credenciales de prueba:
@@ -50,15 +58,19 @@ final class DatabaseSeeder extends Seeder
         ServiceRecord::factory()->count(18)->create();
         ServiceRecord::factory()->count(2)->inactive()->create();
 
-        $this->seedQuotes(app(RegisterQuote::class), app(DecideQuote::class));
+        $accepted = $this->seedQuotes(app(RegisterQuote::class), app(DecideQuote::class));
+        $this->seedWorkOrders($accepted, app(ConvertQuoteToWorkOrder::class), app(RegisterWorkOrder::class), app(ChangeWorkOrderStatus::class));
     }
 
     /**
      * Borradores de las últimas semanas, por el caso de uso: así reciben
      * folio y totales igual que desde la API.
      */
-    private function seedQuotes(RegisterQuote $register, DecideQuote $decide): void
+    /** @return list<QuoteId> las aceptadas, de la más vieja a la más nueva */
+    private function seedQuotes(RegisterQuote $register, DecideQuote $decide): array
     {
+        $accepted = [];
+
         $services = ServiceRecord::query()->where('active', true)->get();
         $vehicles = VehicleRecord::query()->inRandomOrder()->limit(15)->get();
         $today = now(config()->string('workshop.timezone'))->startOfDay();
@@ -106,6 +118,56 @@ final class DatabaseSeeder extends Seeder
 
             if ($decision !== null) {
                 $decide->handle($id, 1, $decision, DecisionChannel::InPerson);
+            }
+
+            if ($decision?->decision === 'accepted') {
+                $accepted[] = $id;
+            }
+        }
+
+        return $accepted;
+    }
+
+    /**
+     * Órdenes en distintas etapas, por los casos de uso: dos salen de
+     * cotizaciones aceptadas (una sigue esperando el carro) y dos se abren
+     * sin cotización; una ya pasó su entrega estimada.
+     *
+     * @param  list<QuoteId>  $accepted
+     */
+    private function seedWorkOrders(array $accepted, ConvertQuoteToWorkOrder $convert, RegisterWorkOrder $register, ChangeWorkOrderStatus $change): void
+    {
+        $today = now(config()->string('workshop.timezone'))->startOfDay();
+        $promised = fn (int $days): string => $today->copy()->addDays($days)->toDateString();
+
+        $inPaint = $convert->handle($accepted[0], new WorkOrderDetailsInput(
+            promisedOn: $promised(3),
+            mileage: random_int(20_000, 180_000),
+            fuelEighths: 4,
+            existingDamage: 'Rayones leves en la defensa trasera',
+        ));
+        $change->handle($inPaint, 1, new StatusChangeInput('bodywork'));
+        $change->handle($inPaint, 2, new StatusChangeInput('paint', 'parts', 'Esperando la defensa nueva', visibleToCustomer: true));
+
+        $delivered = $convert->handle($accepted[1], new WorkOrderDetailsInput(
+            mileage: random_int(20_000, 180_000),
+            fuelEighths: 6,
+            belongings: 'Silla para bebé',
+        ));
+
+        foreach (['finishing', 'ready', 'delivered'] as $step => $status) {
+            $change->handle($delivered, $step + 1, new StatusChangeInput($status));
+        }
+
+        foreach (VehicleRecord::query()->inRandomOrder()->limit(2)->get()->values() as $index => $vehicle) {
+            $id = $register->handle(new WorkOrderInput(
+                vehicleId: $vehicle->id,
+                details: new WorkOrderDetailsInput(promisedOn: $promised($index === 0 ? -1 : 5), mileage: random_int(20_000, 180_000), fuelEighths: 2),
+                items: [new WorkOrderItemInput(description: 'Pulido general', unitPrice: '1200.00')],
+            ));
+
+            if ($index === 1) {
+                $change->handle($id, 1, new StatusChangeInput('bodywork'));
             }
         }
     }

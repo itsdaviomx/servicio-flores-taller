@@ -146,27 +146,34 @@ el cambio de estado de la cotización: no hay decisión sin evidencia.
 | number | varchar(20) unique | folio |
 | quote_id | uuid FK null, unique | una cotización → máximo una orden |
 | customer_id, vehicle_id | uuid FK | |
-| status | enum | `received`, `bodywork`, `prep`, `paint`, `finishing`, `ready`, `delivered`, `cancelled` |
-| hold_reason | enum null | `parts`, `authorization`; se combina con el estado |
+| status | varchar(20) | `received`, `bodywork`, `prep`, `paint`, `finishing`, `ready`, `delivered`, `cancelled` |
+| hold_reason | varchar(20) null | `parts`, `authorization`; se combina con el estado |
 | received_at | datetime | |
 | promised_on | date null | entrega estimada (visible al cliente) |
 | delivered_at | datetime null | |
 | mileage | int unsigned null | |
-| fuel_eighths | tinyint null | 0–8 |
-| existing_damage | text null | |
+| fuel_eighths | tinyint unsigned null | gasolina en octavos, 0–8 |
+| existing_damage | text null | daños que ya traía |
 | belongings | text null | objetos y accesorios recibidos |
 | subtotal, discount, total | decimal(10,2) | |
 | notes | text null | |
 | version | int unsigned | |
-| timestamps, deleted_at | | |
+| timestamps | | |
 
-Al convertir una cotización se **copian** sus partidas a `work_order_items`:
-durante el trabajo pueden agregarse cosas sin alterar lo cotizado.
+Índices en `status`, `received_at` y `promised_on` (lista de abiertas,
+orden por llegada, atrasadas). Sin `deleted_at`: una orden no se borra, se
+cancela con motivo, y el historial la conserva.
+
+Al convertir una cotización se **copian** sus partidas y su descuento a
+`work_order_items`: durante el trabajo pueden agregarse cosas sin alterar
+lo cotizado. El índice único de `quote_id` impide dos órdenes de la misma
+cotización aunque lleguen al mismo tiempo.
 
 **Transiciones**: un trabajo no pasa por todas las etapas (un pulido va de
 `received` a `finishing`). Se permite avanzar a cualquier etapa posterior;
-regresar exige nota (retrabajo). `delivered` y `cancelled` son finales. Las
-reglas viven en el enum del dominio, con pruebas unitarias.
+regresar exige nota (retrabajo), cancelar también. `delivered` y `cancelled`
+son finales. Las reglas viven en el enum del dominio, con pruebas
+unitarias.
 
 ### `work_order_items`
 Igual que `quote_items`, con `work_order_id`.
@@ -176,12 +183,16 @@ Igual que `quote_items`, con `work_order_id`.
 |---|---|---|
 | id | bigint PK | |
 | work_order_id | uuid FK | |
-| from_status, to_status | varchar(20) | |
-| hold_reason | varchar(20) null | |
-| note | varchar(255) null | |
+| from_status | varchar(20) null | `null` en el primero (al recibir el carro) |
+| to_status | varchar(20) | |
+| hold_reason | varchar(20) null | espera con la que quedó |
+| note | varchar(255) null | obligatoria al regresar, al cancelar y si es visible |
 | visible_to_customer | boolean | la nota aparece en el portal |
-| user_id | bigint FK null | |
 | created_at | datetime | |
+
+Solo se inserta. El `id` autoincremental da el orden de los pasos (índice
+`(work_order_id, id)`). Quién hizo cada cambio quedará en `audit_logs`
+cuando llegue la bitácora.
 
 ### `collaborators`
 | Columna | Tipo | Notas |
@@ -293,7 +304,7 @@ PK compuesta (`scope`, `idempotency_key`).
 ### `document_sequences`
 | Columna | Tipo | Notas |
 |---|---|---|
-| series | varchar(40) PK | una serie por tipo y año: `quotes-2026`, después `work-orders-2026` |
+| series | varchar(40) PK | una serie por tipo y año: `quotes-2026`, `work-orders-2026` |
 | last_value | int unsigned | último folio entregado |
 
 El siguiente número se toma **dentro de la transacción del alta**: el

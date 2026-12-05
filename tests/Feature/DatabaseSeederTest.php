@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Database\Seeders\DatabaseSeeder;
 use Workshop\Quotes\Infrastructure\Persistence\QuoteDecisionRecord;
 use Workshop\Quotes\Infrastructure\Persistence\QuoteRecord;
+use Workshop\WorkOrders\Infrastructure\Persistence\WorkOrderRecord;
 
 it('llena la base de demostración con cotizaciones válidas y folios en orden', function (): void {
     // Lejos de enero, para que todas caigan en el mismo año.
@@ -26,6 +27,14 @@ it('llena la base de demostración con cotizaciones válidas y folios en orden',
         ->and($quotes->pluck('status')->countBy()->sortKeys()->all())->toBe(['accepted' => 3, 'draft' => 10, 'rejected' => 2])
         ->and($quotes->take(5)->pluck('status')->unique()->values()->all())->not->toContain('draft')
         ->and(QuoteDecisionRecord::query()->count())->toBe(5);
+
+    // Órdenes en varias etapas: dos de cotizaciones aceptadas y dos directas.
+    $orders = WorkOrderRecord::query()->orderBy('number')->get();
+
+    expect($orders->pluck('number')->all())->toBe(['ORD-2026-0001', 'ORD-2026-0002', 'ORD-2026-0003', 'ORD-2026-0004'])
+        ->and($orders->pluck('status')->all())->toBe(['paint', 'delivered', 'received', 'bodywork'])
+        ->and($orders->first()?->hold_reason)->toBe('parts')
+        ->and($orders->whereNotNull('quote_id')->count())->toBe(2);
 
     $quotes->each(function (QuoteRecord $quote): void {
         expect($quote->items)->not->toBeEmpty()

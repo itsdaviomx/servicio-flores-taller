@@ -7,6 +7,7 @@ use Workshop\Catalog\Infrastructure\CatalogServiceProvider;
 use Workshop\Customers\Infrastructure\CustomersServiceProvider;
 use Workshop\Quotes\Infrastructure\QuotesServiceProvider;
 use Workshop\Shared\Infrastructure\SharedServiceProvider;
+use Workshop\WorkOrders\Infrastructure\WorkOrdersServiceProvider;
 
 return [
     AppServiceProvider::class,
@@ -14,4 +15,5 @@ return [
     CustomersServiceProvider::class,
     CatalogServiceProvider::class,
     QuotesServiceProvider::class,
+    WorkOrdersServiceProvider::class,
 ];
