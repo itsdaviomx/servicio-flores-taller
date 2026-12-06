@@ -11,6 +11,7 @@ const sections = [
     { to: '/cotizaciones', label: 'Cotizaciones', shortLabel: 'Cotizar', matches: [], mobile: true },
     { to: '/ordenes', label: 'Órdenes', shortLabel: 'Órdenes', matches: [], mobile: true },
     { to: '/clientes', label: 'Clientes', shortLabel: 'Clientes', matches: ['/vehiculos'], mobile: true },
+    { to: '/pagos', label: 'Pagos', shortLabel: 'Pagos', matches: [], mobile: false },
     { to: '/colaboradores', label: 'Colaboradores', shortLabel: 'Maestros', matches: [], mobile: true },
     { to: '/catalogo', label: 'Catálogo', shortLabel: 'Catálogo', matches: [], mobile: false },
 ] as const;

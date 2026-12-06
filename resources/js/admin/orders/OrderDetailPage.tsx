@@ -9,6 +9,8 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states
 
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
+import { BALANCE_TONES, balanceLabel, balanceState } from '../payments/parts';
+import { PaymentsSection } from '../payments/PaymentsSection';
 import { ItemsTable } from '../quotes/ItemsTable';
 import { quoteVehicleTitle, Section } from '../quotes/parts';
 import { useOrder, type WorkOrder } from './api';
@@ -71,6 +73,11 @@ function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => vo
                         {order.holdReason !== null && <HoldBadge reason={order.holdReason} />}
                         {overdue && <OverdueBadge />}
                         <span>Llegó {formatDateTime(order.receivedAt)}</span>
+                        {order.status !== 'cancelled' && (
+                            <span className={`font-medium ${BALANCE_TONES[balanceState(order.balance)]}`}>
+                                · {balanceLabel(order.balance)}
+                            </span>
+                        )}
                     </span>
                 }
                 back={{ to: orderListPath(), label: 'Órdenes' }}
@@ -148,6 +155,8 @@ function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => vo
                         total={order.total}
                     />
                 </Section>
+
+                <PaymentsSection order={order} />
 
                 {order.notes !== null && (
                     <Section title="Notas internas">

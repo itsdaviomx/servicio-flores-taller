@@ -14,6 +14,7 @@ import { EditOrderPage, NewOrderPage } from './orders/OrderFormPage';
 import { OrdersPage } from './orders/OrdersPage';
 import { ReceiveQuotePage } from './orders/ReceiveQuotePage';
 import { ComingSoonPage, HomePage, NotFoundPage, RouteErrorPage } from './pages';
+import { PaymentsReportPage } from './payments/PaymentsReportPage';
 import { EditQuotePage, NewQuotePage } from './quotes/QuoteFormPage';
 import { QuoteDetailPage } from './quotes/QuoteDetailPage';
 import { QuotesPage } from './quotes/QuotesPage';
@@ -48,6 +49,7 @@ export const router = createBrowserRouter([
             { path: 'ordenes/nueva', element: <NewOrderPage /> },
             { path: 'ordenes/:orderId', element: <OrderDetailPage /> },
             { path: 'ordenes/:orderId/editar', element: <EditOrderPage /> },
+            { path: 'pagos', element: <PaymentsReportPage /> },
             { path: 'colaboradores', element: <ComingSoonPage title="Colaboradores" /> },
             { path: 'catalogo', element: <CatalogPage /> },
             { path: 'catalogo/nuevo', element: <NewServicePage /> },

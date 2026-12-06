@@ -225,7 +225,9 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   sesión en la app; solo se reintentan fallas de red y `5xx`.
 - **Cliente HTTP** propio (`shared/api/client.ts`): CSRF de Sanctum (pide un
   token nuevo ante un `419`) y errores RFC 9457 como `ApiError` con `code`,
-  `fieldErrors` y `correlationId`.
+  `fieldErrors` y `correlationId`. `api.download` pide archivos con el
+  `Accept` que toque (el CSV de pagos) y usa el nombre que propone el
+  servidor.
 - **Altas con `PUT` y un UUIDv7 generado en el navegador**, uno por
   formulario: repetir "Guardar" no duplica, y es el mismo camino que usará el
   modo offline. El catálogo es la excepción: se edita con conexión y sus altas
@@ -265,13 +267,23 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   "Cambiar etapa o espera" deja elegir cualquiera; los dos abren el mismo
   diálogo (nota, espera, mostrar al cliente) con `If-Match`. Regresar o
   cancelar piden motivo; lo valida el servidor y el diálogo muestra su
-  error en el campo.
-- **Partidas según el ancho del formulario**, no de la pantalla (container
-  queries): en el iPad vertical la barra lateral deja poco espacio y se
-  ven como tarjetas; en horizontal, como tabla.
+  error en el campo. La lista dice cuánto debe cada orden y filtra "Con
+  saldo pendiente".
+- **Pagos:** en el detalle de la orden, total, pagado y saldo, y cada pago
+  con su forma de pago, anticipo y factura. "Registrar pago" abre un panel
+  con "Liquidar el saldo" y una vista previa de cómo queda la cuenta; es un
+  `POST` con una `Idempotency-Key` por panel abierto. "Corregir" cambia todo
+  menos el monto (`PATCH` con `If-Match`); un monto equivocado se cancela
+  con motivo y se registra otro. "Pagos" (`/pagos?mes=2026-12`) muestra lo
+  cobrado en el mes con base e IVA separados y descarga el CSV para la
+  contadora.
+- **Según el ancho del contenido**, no de la pantalla (container queries):
+  en el iPad vertical la barra lateral deja poco espacio, así que las
+  partidas y los pagos del mes se ven como tarjetas y la búsqueda va arriba
+  de los filtros; en horizontal, como tabla y en una sola fila.
 - **Navegación:** barra lateral en iPad y computadora; en el celular, menú
-  inferior con cinco secciones. Lo que no cabe ahí (el catálogo) se abre
-  desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven
+  inferior con cinco secciones. Lo que no cabe ahí (el catálogo, los pagos
+  del mes) se abre desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven
   sus cotizaciones recientes.
 
 ## Portal del cliente
