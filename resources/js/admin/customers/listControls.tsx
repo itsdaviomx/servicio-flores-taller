@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+
+import { TabNav } from '@/shared/ui/TabNav';
 
 const DIRECTORY_TABS = [
     { id: 'customers', to: '/clientes', label: 'Clientes' },
@@ -25,20 +27,5 @@ export function DirectoryTabs({ current }: { current: 'customers' | 'vehicles' }
         lastDirectory = { to: pathname + search, label };
     }, [pathname, search, label]);
 
-    return (
-        <nav aria-label="Buscar en" className="mb-4 inline-flex rounded-lg bg-slate-200/70 p-1">
-            {DIRECTORY_TABS.map((tab) => (
-                <Link
-                    key={tab.id}
-                    to={tab.to}
-                    aria-current={tab.id === current ? 'page' : undefined}
-                    className={`min-h-10 rounded-md px-5 py-2 text-base ${
-                        tab.id === current ? 'bg-white font-semibold text-slate-900 shadow-sm' : 'text-slate-700'
-                    }`}
-                >
-                    {tab.label}
-                </Link>
-            ))}
-        </nav>
-    );
+    return <TabNav label="Buscar en" tabs={DIRECTORY_TABS} current={current} />;
 }
