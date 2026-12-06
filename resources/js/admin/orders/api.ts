@@ -17,6 +17,16 @@ export type WorkOrderStatus =
 
 export type HoldReason = 'parts' | 'authorization';
 
+/** La asignación abierta que sacó el carro del taller: con quién está y desde cuándo. */
+export interface OffsiteAssignment {
+    assignmentId: string;
+    collaboratorId: string;
+    contactName: string;
+    workshopName: string | null;
+    sentOn: string;
+    expectedBackOn: string | null;
+}
+
 export interface WorkOrder {
     id: string;
     number: string;
@@ -43,6 +53,8 @@ export interface WorkOrder {
     paid: string;
     /** `total − paid`; negativo si se pagó de más. */
     balance: string;
+    /** null si el carro está en el taller. */
+    atCollaborator: OffsiteAssignment | null;
     notes: string | null;
     version: number;
     createdAt: string;
@@ -63,9 +75,10 @@ export interface StatusChange {
 
 /**
  * `open` = las que siguen en el taller; `overdue` = abiertas con la entrega ya
- * pasada; `owing` = no canceladas con saldo pendiente, entregadas incluidas.
+ * pasada; `owing` = no canceladas con saldo pendiente, entregadas incluidas;
+ * `atCollaborator` = el carro está con un colaborador.
  */
-export type OrderFilter = 'open' | 'overdue' | 'owing' | 'all' | WorkOrderStatus;
+export type OrderFilter = 'open' | 'overdue' | 'owing' | 'atCollaborator' | 'all' | WorkOrderStatus;
 export type OrderSort = '-receivedAt' | 'promisedOn' | '-number' | '-total';
 
 /** Recepción, entrega estimada, descuento y notas tal como se envían. */
@@ -111,6 +124,10 @@ function entityTag(order: Pick<WorkOrder, 'version'>): string {
 function filterQuery(filter: OrderFilter): Record<string, string> {
     if (filter === 'all') {
         return {};
+    }
+
+    if (filter === 'atCollaborator') {
+        return { 'filter[location]': 'collaborator' };
     }
 
     // El servidor ya limita las atrasadas a las abiertas y las que deben a las no canceladas.

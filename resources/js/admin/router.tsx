@@ -3,6 +3,10 @@ import { createBrowserRouter } from 'react-router';
 import { AppLayout } from './AppLayout';
 import { CatalogPage } from './catalog/CatalogPage';
 import { EditServicePage, NewServicePage } from './catalog/ServiceFormPage';
+import { CollaboratorDetailPage } from './collaborators/CollaboratorDetailPage';
+import { EditCollaboratorPage, NewCollaboratorPage } from './collaborators/CollaboratorFormPage';
+import { CollaboratorsPage } from './collaborators/CollaboratorsPage';
+import { OpenAssignmentsPage } from './collaborators/OpenAssignmentsPage';
 import { CustomerDetailPage } from './customers/CustomerDetailPage';
 import { EditCustomerPage, NewCustomerPage } from './customers/CustomerFormPage';
 import { CustomersPage } from './customers/CustomersPage';
@@ -13,7 +17,7 @@ import { OrderDetailPage } from './orders/OrderDetailPage';
 import { EditOrderPage, NewOrderPage } from './orders/OrderFormPage';
 import { OrdersPage } from './orders/OrdersPage';
 import { ReceiveQuotePage } from './orders/ReceiveQuotePage';
-import { ComingSoonPage, HomePage, NotFoundPage, RouteErrorPage } from './pages';
+import { HomePage, NotFoundPage, RouteErrorPage } from './pages';
 import { PaymentsReportPage } from './payments/PaymentsReportPage';
 import { EditQuotePage, NewQuotePage } from './quotes/QuoteFormPage';
 import { QuoteDetailPage } from './quotes/QuoteDetailPage';
@@ -50,7 +54,11 @@ export const router = createBrowserRouter([
             { path: 'ordenes/:orderId', element: <OrderDetailPage /> },
             { path: 'ordenes/:orderId/editar', element: <EditOrderPage /> },
             { path: 'pagos', element: <PaymentsReportPage /> },
-            { path: 'colaboradores', element: <ComingSoonPage title="Colaboradores" /> },
+            { path: 'colaboradores', element: <CollaboratorsPage /> },
+            { path: 'colaboradores/trabajos', element: <OpenAssignmentsPage /> },
+            { path: 'colaboradores/nuevo', element: <NewCollaboratorPage /> },
+            { path: 'colaboradores/:collaboratorId', element: <CollaboratorDetailPage /> },
+            { path: 'colaboradores/:collaboratorId/editar', element: <EditCollaboratorPage /> },
             { path: 'catalogo', element: <CatalogPage /> },
             { path: 'catalogo/nuevo', element: <NewServicePage /> },
             { path: 'catalogo/:serviceId/editar', element: <EditServicePage /> },
