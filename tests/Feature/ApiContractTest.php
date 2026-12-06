@@ -81,6 +81,18 @@ describe('tipos de contenido', function () {
         'arreglo' => '["Juan"]',
         'texto' => '"Juan"',
     ]);
+
+    it('responde 413 a un cuerpo más grande de lo que PHP acepta', function () {
+        $tooLarge = (string) (2 * 1024 ** 3);
+
+        $this->call('POST', '/api/v1/work-orders/0193a6f0-0000-7000-8000-000000000001/photos', server: [
+            'CONTENT_TYPE' => 'multipart/form-data; boundary=x',
+            'CONTENT_LENGTH' => $tooLarge,
+            'HTTP_ACCEPT' => 'application/json',
+        ])
+            ->assertStatus(413)
+            ->assertJson(['code' => 'PAYLOAD_TOO_LARGE']);
+    });
 });
 
 describe('rutas', function () {

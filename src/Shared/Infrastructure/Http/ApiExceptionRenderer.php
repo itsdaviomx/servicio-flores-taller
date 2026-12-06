@@ -143,6 +143,8 @@ final class ApiExceptionRenderer
         $status = $error->getStatusCode();
 
         [$code, $title] = match ($status) {
+            // Más que post_max_size de PHP: el cuerpo ni siquiera llega a la validación.
+            413 => ['PAYLOAD_TOO_LARGE', 'Lo que se envió pesa demasiado'],
             419 => ['CSRF_TOKEN_MISMATCH', 'La sesión expiró; recarga la página'],
             503 => ['SERVICE_UNAVAILABLE', 'El servicio no está disponible; intenta de nuevo en un momento'],
             default => ['HTTP_'.$status, 'La petición no se pudo completar'],
