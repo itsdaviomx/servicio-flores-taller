@@ -7,6 +7,7 @@ import { Button, LinkButton } from '@/shared/ui/Button';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
+import { AssignmentsSection } from '../collaborators/AssignmentsSection';
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
 import { BALANCE_TONES, balanceLabel, balanceState } from '../payments/parts';
@@ -20,6 +21,7 @@ import {
     HoldBadge,
     isClosed,
     isOverdue,
+    OffsiteBadge,
     orderListPath,
     OverdueBadge,
     StageBadge,
@@ -72,6 +74,7 @@ function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => vo
                         <StageBadge status={order.status} />
                         {order.holdReason !== null && <HoldBadge reason={order.holdReason} />}
                         {overdue && <OverdueBadge />}
+                        {order.atCollaborator !== null && <OffsiteBadge offsite={order.atCollaborator} />}
                         <span>Llegó {formatDateTime(order.receivedAt)}</span>
                         {order.status !== 'cancelled' && (
                             <span className={`font-medium ${BALANCE_TONES[balanceState(order.balance)]}`}>
@@ -155,6 +158,8 @@ function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => vo
                         total={order.total}
                     />
                 </Section>
+
+                <AssignmentsSection order={order} />
 
                 <PaymentsSection order={order} />
 

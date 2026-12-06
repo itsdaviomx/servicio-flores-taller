@@ -12,12 +12,13 @@ import { useFlash } from '../flash';
 import { absoluteAmount, balanceState } from '../payments/parts';
 import { quoteVehicleTitle } from '../quotes/parts';
 import { useOrderList, type OrderFilter, type OrderSort, type WorkOrder } from './api';
-import { HoldBadge, isOverdue, OverdueBadge, rememberOrderList, StageBadge } from './parts';
+import { HoldBadge, isOverdue, OffsiteBadge, OverdueBadge, rememberOrderList, StageBadge } from './parts';
 
 const FILTERS = [
     { value: 'open', label: 'En el taller' },
     { value: 'overdue', label: 'Atrasadas' },
     { value: 'owing', label: 'Con saldo pendiente' },
+    { value: 'atCollaborator', label: 'Con un colaborador' },
     { value: 'received', label: 'Recibidas' },
     { value: 'bodywork', label: 'En hojalatería' },
     { value: 'prep', label: 'En preparación' },
@@ -40,6 +41,7 @@ const EMPTY_TITLES: Partial<Record<OrderFilter, string>> = {
     open: 'No hay carros en el taller',
     overdue: 'Ninguna orden va atrasada',
     owing: 'Ninguna orden tiene saldo pendiente',
+    atCollaborator: 'Todos los carros están en el taller',
     delivered: 'No hay órdenes entregadas',
     cancelled: 'No hay órdenes canceladas',
 };
@@ -187,6 +189,7 @@ export function OrderRow({ order }: { order: WorkOrder }) {
                     <StageBadge status={order.status} />
                     {order.holdReason !== null && <HoldBadge reason={order.holdReason} />}
                     {overdue && <OverdueBadge />}
+                    {order.atCollaborator !== null && <OffsiteBadge offsite={order.atCollaborator} />}
                 </span>
                 <span className="block truncate font-medium text-slate-900">{order.customerName}</span>
                 <span className="flex flex-wrap items-center gap-2 text-sm text-slate-600">

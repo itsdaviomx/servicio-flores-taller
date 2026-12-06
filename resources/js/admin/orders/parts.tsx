@@ -1,6 +1,6 @@
 import { todayIso } from '@/shared/format';
 
-import type { HoldReason, WorkOrder, WorkOrderStatus } from './api';
+import type { HoldReason, OffsiteAssignment, WorkOrder, WorkOrderStatus } from './api';
 
 /** Etapas en el orden del taller; `cancelled` va aparte. */
 export const STAGES = ['received', 'bodywork', 'prep', 'paint', 'finishing', 'ready', 'delivered'] as const;
@@ -47,6 +47,13 @@ export function HoldBadge({ reason }: { reason: HoldReason }) {
 
 export function OverdueBadge() {
     return <span className={`${badgeClass} bg-red-100 text-red-900`}>Atrasada</span>;
+}
+
+/** El carro salió del taller: con quién está. */
+export function OffsiteBadge({ offsite }: { offsite: OffsiteAssignment }) {
+    return (
+        <span className={`${badgeClass} bg-amber-100 text-amber-900`}>Con {offsite.workshopName ?? offsite.contactName}</span>
+    );
 }
 
 /** Entregada o cancelada: ya no cambia (docs/api.md). */

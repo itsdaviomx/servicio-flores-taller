@@ -4,8 +4,10 @@ import { isApiError } from '@/shared/api/client';
 import { Button } from '@/shared/ui/Button';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { CheckboxField, SelectField, TextAreaField } from '@/shared/ui/fields';
+import { formatCalendarDate } from '@/shared/format';
 import { Banner } from '@/shared/ui/states';
 
+import { collaboratorName } from '../collaborators/parts';
 import { Section } from '../quotes/parts';
 import { useChangeStage, type HoldReason, type WorkOrder, type WorkOrderStatus } from './api';
 import { HOLD_LABELS, isClosed, isRework, nextStage, STAGE_LABELS, STAGE_SHORT_LABELS, STAGES } from './parts';
@@ -31,6 +33,16 @@ export function StageSection({ order, onChange }: { order: WorkOrder; onChange: 
             {order.holdReason !== null && (
                 <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 font-medium text-amber-900">
                     En espera: {HOLD_LABELS[order.holdReason].toLowerCase()}
+                </p>
+            )}
+
+            {order.atCollaborator !== null && (
+                <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+                    <span className="font-medium">El carro está con {collaboratorName(order.atCollaborator)}</span> desde el{' '}
+                    {formatCalendarDate(order.atCollaborator.sentOn)}
+                    {order.atCollaborator.expectedBackOn !== null &&
+                        `; regresa más o menos el ${formatCalendarDate(order.atCollaborator.expectedBackOn)}`}
+                    .
                 </p>
             )}
 
@@ -202,9 +214,15 @@ export function StageDialog({ order, preset, onClose, onDone, onReload }: StageD
                     />
                 )}
 
-                {status === 'delivered' && (
-                    <p>El carro sale del taller y la orden ya no se podrá cambiar.</p>
-                )}
+                {status === 'delivered' &&
+                    (order.atCollaborator === null ? (
+                        <p>El carro sale del taller y la orden ya no se podrá cambiar.</p>
+                    ) : (
+                        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+                            El carro sigue con {collaboratorName(order.atCollaborator)}. Antes de entregarlo, registra que
+                            regresó en «Colaboradores».
+                        </p>
+                    ))}
 
                 {!closing && (
                     <fieldset>
