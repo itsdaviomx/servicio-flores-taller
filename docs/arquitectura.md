@@ -240,7 +240,7 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 - **Altas con `PUT` y un UUIDv7 generado en el navegador**, uno por
   formulario: repetir "Guardar" no duplica, y es el mismo camino que usará el
   modo offline. El catálogo es la excepción: se edita con conexión y sus altas
-  usan `POST`. **Ediciones con `PATCH`** (JSON Merge Patch) solo con lo que
+  usan `POST`, igual que los colaboradores. **Ediciones con `PATCH`** (JSON Merge Patch) solo con lo que
   cambió.
 - **Validación en el servidor:** el formulario muestra todos los errores del
   `422` juntos y enfoca el primero.
@@ -286,13 +286,24 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   con motivo y se registra otro. "Pagos" (`/pagos?mes=2026-12`) muestra lo
   cobrado en el mes con base e IVA separados y descarga el CSV para la
   contadora.
+- **Colaboradores:** su lista (activos por omisión, por especialidad) y su
+  ficha con llamar, WhatsApp, "Cómo llegar" y todo lo que se le ha mandado.
+  El trabajo se manda desde la orden, en un panel (`POST` con una
+  `Idempotency-Key` por panel abierto) que pide si el carro sale o el
+  maestro viene; si el carro ya está con otro, esa opción se bloquea y dice
+  con quién. Lo abierto se termina ("Ya regresó" / "Ya terminó", con fecha),
+  se corrige o se cancela con motivo, todo con `If-Match`. La orden muestra
+  con quién está el carro arriba, en la etapa y en la lista (filtro "Con un
+  colaborador"), y al entregar avisa que primero debe regresar. "Trabajos
+  abiertos" (`/colaboradores/trabajos`) responde "¿dónde están los
+  carros?", con lo atrasado en rojo.
 - **Según el ancho del contenido**, no de la pantalla (container queries):
   en el iPad vertical la barra lateral deja poco espacio, así que las
   partidas y los pagos del mes se ven como tarjetas y la búsqueda va arriba
   de los filtros; en horizontal, como tabla y en una sola fila.
 - **Navegación:** barra lateral en iPad y computadora; en el celular, menú
-  inferior con cinco secciones. Lo que no cabe ahí (el catálogo, los pagos
-  del mes) se abre desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven
+  inferior con cinco secciones ("Maestros" son los colaboradores). Lo que no
+  cabe ahí (el catálogo, los pagos del mes) se abre desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven
   sus cotizaciones recientes.
 
 ## Portal del cliente
