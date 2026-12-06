@@ -9,6 +9,7 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states
 
 import { PlateBadge } from '../customers/vehicleParts';
 import { useFlash } from '../flash';
+import { absoluteAmount, balanceState } from '../payments/parts';
 import { quoteVehicleTitle } from '../quotes/parts';
 import { useOrderList, type OrderFilter, type OrderSort, type WorkOrder } from './api';
 import { HoldBadge, isOverdue, OverdueBadge, rememberOrderList, StageBadge } from './parts';
@@ -16,6 +17,7 @@ import { HoldBadge, isOverdue, OverdueBadge, rememberOrderList, StageBadge } fro
 const FILTERS = [
     { value: 'open', label: 'En el taller' },
     { value: 'overdue', label: 'Atrasadas' },
+    { value: 'owing', label: 'Con saldo pendiente' },
     { value: 'received', label: 'Recibidas' },
     { value: 'bodywork', label: 'En hojalatería' },
     { value: 'prep', label: 'En preparación' },
@@ -37,6 +39,7 @@ const SORTS = [
 const EMPTY_TITLES: Partial<Record<OrderFilter, string>> = {
     open: 'No hay carros en el taller',
     overdue: 'Ninguna orden va atrasada',
+    owing: 'Ninguna orden tiene saldo pendiente',
     delivered: 'No hay órdenes entregadas',
     cancelled: 'No hay órdenes canceladas',
 };
@@ -145,6 +148,34 @@ function orderWhen(order: WorkOrder): string {
     return `Llegó ${formatDate(order.receivedAt)}`;
 }
 
+/** Cómo va la cuenta, en una línea; nada si la orden se canceló. */
+function OrderBalance({ order }: { order: WorkOrder }) {
+    if (order.status === 'cancelled') {
+        return null;
+    }
+
+    const state = balanceState(order.balance);
+
+    if (state === 'paid') {
+        return <span className="block text-sm font-medium text-emerald-800">Pagada</span>;
+    }
+
+    if (state === 'credit') {
+        return <span className="block text-sm font-medium text-blue-800">A favor {formatMoney(absoluteAmount(order.balance))}</span>;
+    }
+
+    // Se entregó sin liquidar: es lo que más importa cobrar.
+    if (order.status === 'delivered') {
+        return <span className="block text-sm font-medium text-red-800">Debe {formatMoney(order.balance)}</span>;
+    }
+
+    return balanceState(order.paid) === 'paid' ? (
+        <span className="block text-sm text-slate-500">Sin anticipo</span>
+    ) : (
+        <span className="block text-sm font-medium text-amber-900">Debe {formatMoney(order.balance)}</span>
+    );
+}
+
 export function OrderRow({ order }: { order: WorkOrder }) {
     const overdue = isOverdue(order);
 
@@ -168,6 +199,7 @@ export function OrderRow({ order }: { order: WorkOrder }) {
                 <span className={`block text-sm ${overdue ? 'font-medium text-red-800' : 'text-slate-600'}`}>
                     {orderWhen(order)}
                 </span>
+                <OrderBalance order={order} />
             </span>
         </Link>
     );

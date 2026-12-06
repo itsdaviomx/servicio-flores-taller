@@ -39,6 +39,10 @@ export interface WorkOrder {
     subtotal: string;
     discount: string;
     total: string;
+    /** Suma de los pagos no cancelados. */
+    paid: string;
+    /** `total − paid`; negativo si se pagó de más. */
+    balance: string;
     notes: string | null;
     version: number;
     createdAt: string;
@@ -57,8 +61,11 @@ export interface StatusChange {
     changedAt: string;
 }
 
-/** `open` = las que siguen en el taller; `overdue` = abiertas con la entrega ya pasada. */
-export type OrderFilter = 'open' | 'overdue' | 'all' | WorkOrderStatus;
+/**
+ * `open` = las que siguen en el taller; `overdue` = abiertas con la entrega ya
+ * pasada; `owing` = no canceladas con saldo pendiente, entregadas incluidas.
+ */
+export type OrderFilter = 'open' | 'overdue' | 'owing' | 'all' | WorkOrderStatus;
 export type OrderSort = '-receivedAt' | 'promisedOn' | '-number' | '-total';
 
 /** Recepción, entrega estimada, descuento y notas tal como se envían. */
@@ -106,8 +113,12 @@ function filterQuery(filter: OrderFilter): Record<string, string> {
         return {};
     }
 
-    // El servidor ya limita las atrasadas a las abiertas.
-    return filter === 'overdue' ? { 'filter[overdue]': 'true' } : { 'filter[status]': filter };
+    // El servidor ya limita las atrasadas a las abiertas y las que deben a las no canceladas.
+    if (filter === 'overdue' || filter === 'owing') {
+        return { [`filter[${filter}]`]: 'true' };
+    }
+
+    return { 'filter[status]': filter };
 }
 
 export function useOrderList(q: string, filter: OrderFilter, sort: OrderSort) {

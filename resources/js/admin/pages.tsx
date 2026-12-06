@@ -19,6 +19,8 @@ export function HomePage() {
                 <LinkButton to="/clientes/nuevo">Nuevo cliente</LinkButton>
                 <LinkButton to="/clientes">Buscar cliente</LinkButton>
                 <LinkButton to="/vehiculos">Buscar por placas</LinkButton>
+                <LinkButton to="/ordenes?status=owing">Órdenes con saldo</LinkButton>
+                <LinkButton to="/pagos">Pagos del mes</LinkButton>
                 <LinkButton to="/catalogo">Catálogo de servicios</LinkButton>
             </div>
             <p className="mt-8 text-slate-600">
