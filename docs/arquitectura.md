@@ -81,8 +81,8 @@ casos de uso como clases, dependencias por constructor hacia interfaces.
 ```text
 src/                        Namespace Workshop\ — el núcleo, por módulo
 ├── Shared/                 Núcleo compartido. Domain: Money, Quantity, Identifier,
-│                           CalendarDate, TaxRate (desglose de IVA), errores
-│                           base (VersionConflict…).
+│                           CalendarDate, PhoneNumber, TaxRate (desglose de
+│                           IVA), errores base (VersionConflict…).
 │                           Application: paginación, IdGenerator, Clock,
 │                           TransactionRunner. Infrastructure: Problem Details,
 │                           listados, ETag/If-Match, folios (DocumentSequence),
@@ -179,6 +179,15 @@ flowchart LR
   ya entregado a la contadora tengan historia. El saldo no se guarda: la
   lectura de órdenes y la de pagos lo suman con una subconsulta sobre
   `payments` (lectura plana entre módulos, como los `JOIN` de arriba).
+- **Colaboradores: dónde está el carro.** `Collaborators` pregunta a
+  Órdenes con su puerto `AssignableOrders` (adaptador sobre el
+  `WorkOrderRepository`) si la orden existe y sigue abierta. La ubicación
+  del vehículo no se guarda: es la asignación abierta "fuera del taller"
+  más reciente, que la lectura de órdenes trae con una subconsulta sobre
+  `assignments`. Para el sentido contrario, Órdenes tiene su propio puerto
+  `VehicleWhereabouts` (lectura plana de `assignments`): `ChangeWorkOrderStatus`
+  lo consulta para no marcar entregado un carro que sigue con un maestro.
+  Así ningún módulo usa el dominio del otro en las dos direcciones.
 - **El IVA se desglosa al reportar, no al guardar.** Los importes se guardan
   con IVA incluido; `TaxRate` (dominio de `Shared`, tasa de `TAX_RATE`)
   separa base e IVA de cada pago en enteros, sin flotantes, y los totales
@@ -316,6 +325,18 @@ Otros talleres o maestros a quienes se manda parte de un trabajo. No tienen
 acceso al sistema. Una **asignación** registra qué se les mandó, cuánto se
 acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app responde
 "¿dónde está cada carro?": en el taller o con qué maestro.
+
+- Una asignación dice si **el carro sale** a su taller (`collaborator`) o
+  **el maestro viene** (`shop`). Solo la primera mueve el carro, así que
+  una orden tiene a lo más una abierta de ese tipo; para mandarlo a otro
+  lado, primero se registra que regresó.
+- Se **termina** (regresó el carro o acabó el maestro) o se **cancela** con
+  motivo; cerrada ya no cambia. Las dos son `POST` con `If-Match`.
+- Lo acordado (`agreedCost`) es costo interno, con IVA, para la fase 2
+  (pagos a colaboradores y utilidad por trabajo); no toca el saldo del
+  cliente.
+- Un colaborador inactivo no recibe trabajos nuevos. No se da de baja a
+  quien tiene asignaciones abiertas.
 
 ## Seguridad
 

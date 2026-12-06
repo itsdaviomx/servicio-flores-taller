@@ -14,7 +14,7 @@ Base MySQL 8 / MariaDB, `utf8mb4`. Tablas y columnas en inglés `snake_case`
    cotizaciones ni órdenes anteriores.
 4. **Dinero en `DECIMAL(10,2)`**, nunca `FLOAT`.
 5. **Totales guardados** y recalculados por el backend al cambiar partidas.
-6. **`version`** en cotizaciones y órdenes para concurrencia optimista (`ETag`).
+6. **`version`** en cotizaciones, órdenes, pagos y asignaciones para concurrencia optimista (`ETag`).
 7. **Borrado lógico** (`deleted_at`) en todo lo que tiene historial.
 8. **Bitácora** para precios, pagos, estados, asignaciones y cancelaciones.
 
@@ -34,7 +34,6 @@ erDiagram
     work_orders ||--o{ payments : ""
     work_orders ||--o{ assignments : ""
     collaborators ||--o{ assignments : recibe
-    assignments }o--o{ work_order_items : cubre
     vehicles ||--o{ photos : ""
     services ||--o{ quote_items : "referencia"
     quotes ||--o{ portal_links : ""
@@ -198,39 +197,50 @@ cuando llegue la bitácora.
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
-| workshop_name | varchar(150) null | nombre del taller |
-| contact_name | varchar(150) | nombre del maestro |
-| specialty | varchar(50) | hojalatería, pintura, mecánica, tapicería, cristales, otro |
-| phone | varchar(20) null | |
-| whatsapp | varchar(20) null | |
+| contact_name | varchar(150) | nombre del maestro; índice |
+| workshop_name | varchar(150) null | nombre del taller (muchos trabajan solos); índice |
+| specialty | varchar(20) | `bodywork`, `paint`, `mechanical`, `upholstery`, `glass`, `other` |
+| phone | varchar(10) null | 10 dígitos sin formato, como en `customers` |
+| whatsapp | varchar(10) null | igual que `phone`; si falta, WhatsApp usa `phone` |
 | address | varchar(255) null | |
-| maps_url | varchar(500) null | link de Google Maps |
+| maps_url | varchar(500) null | link para llegar; solo `http`/`https` |
 | notes | text null | |
-| active | boolean | |
+| active | boolean | inactivo: ya no recibe trabajos nuevos |
 | timestamps, deleted_at | | |
+
+No se da de baja a quien tiene asignaciones abiertas: podría tener un carro.
+Sus asignaciones pasadas lo siguen nombrando aunque esté dado de baja.
 
 ### `assignments`
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
-| work_order_id | uuid FK | |
-| collaborator_id | uuid FK | |
+| work_order_id | uuid FK | índice (`work_order_id`, `status`) |
+| collaborator_id | uuid FK | índice (`collaborator_id`, `status`) |
 | scope | varchar(255) | qué se le mandó a hacer |
-| agreed_cost | decimal(10,2) null | lo que se le pagará (costo interno) |
-| vehicle_location | enum | `collaborator_shop` (el carro salió), `our_shop` (el maestro vino) |
-| status | enum | `open`, `done`, `cancelled` |
-| sent_at | datetime | |
-| expected_back_on | date null | |
-| returned_at | datetime null | |
+| vehicle_location | varchar(20) | `collaborator` (el carro salió a su taller), `shop` (el maestro vino) |
+| status | varchar(20) | `open`, `done`, `cancelled`; índice (`status`, `sent_on`) |
+| sent_on | date | día en que se mandó, en el calendario del taller; nunca futuro |
+| expected_back_on | date null | no antes de `sent_on` |
+| finished_on | date null | al terminar: regresó el carro o acabó el maestro |
+| agreed_cost | decimal(10,2) null | lo que se le pagará, con IVA (costo interno) |
 | notes | text null | |
+| cancelled_at | datetime null | |
+| cancellation_reason | varchar(255) null | obligatorio al cancelar |
+| version | int unsigned | concurrencia optimista |
 | timestamps | | |
 
-`assignment_items` (pivote `assignment_id`, `work_order_item_id`) liga, si se
-quiere, qué partidas cubre.
+Fechas sin hora, como `payments.paid_on`: en el taller se piensa en días
+("lo mandé el lunes"), y `created_at` guarda el momento exacto.
+
+Sin pivote con `work_order_items`: las partidas de una orden se reemplazan
+completas al editarlas (con IDs nuevos), así que la liga se perdería. Qué
+cubre la asignación se describe en `scope`.
 
 **Ubicación del vehículo** (derivada, no guardada): si la orden tiene una
-asignación `open` con `vehicle_location = collaborator_shop`, el carro está
-con ese colaborador; si no, en el taller.
+asignación `open` con `vehicle_location = collaborator`, el carro está con
+ese colaborador; si no, en el taller. Solo puede haber una así por orden (lo
+cuida la aplicación) y, mientras siga abierta, la orden no se entrega.
 
 ### `payments`
 | Columna | Tipo | Notas |
