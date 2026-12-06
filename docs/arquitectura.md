@@ -188,6 +188,14 @@ flowchart LR
   `VehicleWhereabouts` (lectura plana de `assignments`): `ChangeWorkOrderStatus`
   lo consulta para no marcar entregado un carro que sigue con un maestro.
   Así ningún módulo usa el dominio del otro en las dos direcciones.
+- **El tablero de Inicio vive en Órdenes.** `GET /dashboard` cuenta
+  órdenes, así que su puerto de consulta (`DashboardQueries`) es de
+  `WorkOrders`; como el saldo y "dónde está el carro", lee `payments` y
+  `assignments` en plano, con las mismas reglas que los filtros del listado
+  (atrasada, con saldo, con un colaborador) para que cada número cuadre con
+  la lista a la que lleva. Responde solo números: las listas cortas del
+  Inicio son los listados de siempre con `perPage` chico. Los saldos se
+  suman con `Money`, no en SQL, porque SQLite los sumaría como flotantes.
 - **El IVA se desglosa al reportar, no al guardar.** Los importes se guardan
   con IVA incluido; `TaxRate` (dominio de `Shared`, tasa de `TAX_RATE`)
   separa base e IVA de cada pago en enteros, sin flotantes, y los totales
@@ -277,7 +285,7 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   diálogo (nota, espera, mostrar al cliente) con `If-Match`. Regresar o
   cancelar piden motivo; lo valida el servidor y el diálogo muestra su
   error en el campo. La lista dice cuánto debe cada orden y filtra "Con
-  saldo pendiente".
+  saldo pendiente" o solo "Entregadas con saldo".
 - **Pagos:** en el detalle de la orden, total, pagado y saldo, y cada pago
   con su forma de pago, anticipo y factura. "Registrar pago" abre un panel
   con "Liquidar el saldo" y una vista previa de cómo queda la cuenta; es un
@@ -297,14 +305,23 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   colaborador"), y al entregar avisa que primero debe regresar. "Trabajos
   abiertos" (`/colaboradores/trabajos`) responde "¿dónde están los
   carros?", con lo atrasado en rojo.
+- **Inicio:** el día del taller y tarjetas con lo que hay que atender hoy
+  (en el taller y en espera, atrasadas y para hoy, listas para entregar,
+  carros con colaboradores y atrasados, por cobrar y cuánto de carros ya
+  entregados), los carros por etapa y tres listas cortas: próximas
+  entregas, carros con colaboradores y entregadas con saldo. Cada número y
+  cada "Ver todas" abre la lista filtrada que lo explica. Se vuelve a pedir
+  cada vez que se abre o se regresa a la app (`staleTime: 0`): lo cambian
+  órdenes, pagos y colaboradores, también desde otro equipo.
 - **Según el ancho del contenido**, no de la pantalla (container queries):
   en el iPad vertical la barra lateral deja poco espacio, así que las
   partidas y los pagos del mes se ven como tarjetas y la búsqueda va arriba
   de los filtros; en horizontal, como tabla y en una sola fila.
 - **Navegación:** barra lateral en iPad y computadora; en el celular, menú
   inferior con cinco secciones ("Maestros" son los colaboradores). Lo que no
-  cabe ahí (el catálogo, los pagos del mes) se abre desde Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven
-  sus cotizaciones recientes.
+  cabe ahí (el catálogo, los pagos del mes) se abre desde el final de
+  Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven sus
+  cotizaciones recientes.
 
 ## Portal del cliente
 
