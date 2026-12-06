@@ -93,23 +93,27 @@ interface SearchBarProps {
 
 export function SearchBar({ label, placeholder, text, onText, controls }: SearchBarProps) {
     return (
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1">
-                <label htmlFor="search" className="sr-only">
-                    {label}
-                </label>
-                <input
-                    id="search"
-                    type="search"
-                    enterKeyHint="search"
-                    autoComplete="off"
-                    placeholder={placeholder}
-                    value={text}
-                    onChange={(event) => onText(event.target.value)}
-                    className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base shadow-xs focus:border-blue-600 focus:outline-2 focus:outline-blue-600/30"
-                />
+        // Por el ancho del contenido, no de la pantalla: en el iPad vertical la
+        // barra lateral deja poco espacio y la búsqueda va arriba de los filtros.
+        <div className="@container mb-4">
+            <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-end">
+                <div className="flex-1">
+                    <label htmlFor="search" className="sr-only">
+                        {label}
+                    </label>
+                    <input
+                        id="search"
+                        type="search"
+                        enterKeyHint="search"
+                        autoComplete="off"
+                        placeholder={placeholder}
+                        value={text}
+                        onChange={(event) => onText(event.target.value)}
+                        className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base shadow-xs focus:border-blue-600 focus:outline-2 focus:outline-blue-600/30"
+                    />
+                </div>
+                {controls}
             </div>
-            {controls}
         </div>
     );
 }
