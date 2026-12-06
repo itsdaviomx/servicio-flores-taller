@@ -12,12 +12,13 @@ import { EditCustomerPage, NewCustomerPage } from './customers/CustomerFormPage'
 import { CustomersPage } from './customers/CustomersPage';
 import { EditVehiclePage, NewVehiclePage } from './customers/VehicleFormPage';
 import { VehiclesPage } from './customers/VehiclesPage';
+import { HomePage } from './dashboard/HomePage';
 import { LoginPage } from './LoginPage';
 import { OrderDetailPage } from './orders/OrderDetailPage';
 import { EditOrderPage, NewOrderPage } from './orders/OrderFormPage';
 import { OrdersPage } from './orders/OrdersPage';
 import { ReceiveQuotePage } from './orders/ReceiveQuotePage';
-import { HomePage, NotFoundPage, RouteErrorPage } from './pages';
+import { NotFoundPage, RouteErrorPage } from './pages';
 import { PaymentsReportPage } from './payments/PaymentsReportPage';
 import { EditQuotePage, NewQuotePage } from './quotes/QuoteFormPage';
 import { QuoteDetailPage } from './quotes/QuoteDetailPage';

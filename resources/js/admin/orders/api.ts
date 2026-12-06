@@ -76,9 +76,10 @@ export interface StatusChange {
 /**
  * `open` = las que siguen en el taller; `overdue` = abiertas con la entrega ya
  * pasada; `owing` = no canceladas con saldo pendiente, entregadas incluidas;
- * `atCollaborator` = el carro está con un colaborador.
+ * `deliveredOwing` = el carro ya se fue y falta cobrar; `atCollaborator` = el
+ * carro está con un colaborador.
  */
-export type OrderFilter = 'open' | 'overdue' | 'owing' | 'atCollaborator' | 'all' | WorkOrderStatus;
+export type OrderFilter = 'open' | 'overdue' | 'owing' | 'deliveredOwing' | 'atCollaborator' | 'all' | WorkOrderStatus;
 export type OrderSort = '-receivedAt' | 'promisedOn' | '-number' | '-total';
 
 /** Recepción, entrega estimada, descuento y notas tal como se envían. */
@@ -121,9 +122,14 @@ function entityTag(order: Pick<WorkOrder, 'version'>): string {
     return `"v${order.version}"`;
 }
 
-function filterQuery(filter: OrderFilter): Record<string, string> {
+/** El filtro de la lista como parámetros de `/work-orders`. */
+export function orderFilterQuery(filter: OrderFilter): Record<string, string> {
     if (filter === 'all') {
         return {};
+    }
+
+    if (filter === 'deliveredOwing') {
+        return { 'filter[status]': 'delivered', 'filter[owing]': 'true' };
     }
 
     if (filter === 'atCollaborator') {
@@ -143,7 +149,7 @@ export function useOrderList(q: string, filter: OrderFilter, sort: OrderSort) {
         queryKey: orderKeys.list({ q, filter, sort }),
         queryFn: ({ pageParam, signal }) =>
             api.get<Paginated<WorkOrder>>('/work-orders', {
-                query: { page: pageParam, perPage: PER_PAGE, q, sort, ...filterQuery(filter) },
+                query: { page: pageParam, perPage: PER_PAGE, q, sort, ...orderFilterQuery(filter) },
                 signal,
             }),
         initialPageParam: 1,

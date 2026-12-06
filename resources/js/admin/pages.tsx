@@ -4,33 +4,6 @@ import { LinkButton } from '@/shared/ui/Button';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 
-import { useSession } from './session';
-
-export function HomePage() {
-    const session = useSession();
-
-    return (
-        <>
-            <PageHeader title={`Hola, ${session.data?.name ?? ''}`} subtitle="Resumen del taller" />
-            <div className="flex flex-wrap gap-3">
-                <LinkButton to="/cotizaciones/nueva" variant="primary">
-                    Nueva cotización
-                </LinkButton>
-                <LinkButton to="/clientes/nuevo">Nuevo cliente</LinkButton>
-                <LinkButton to="/clientes">Buscar cliente</LinkButton>
-                <LinkButton to="/vehiculos">Buscar por placas</LinkButton>
-                <LinkButton to="/ordenes?status=owing">Órdenes con saldo</LinkButton>
-                <LinkButton to="/colaboradores/trabajos?donde=collaborator">Carros con colaboradores</LinkButton>
-                <LinkButton to="/pagos">Pagos del mes</LinkButton>
-                <LinkButton to="/catalogo">Catálogo de servicios</LinkButton>
-            </div>
-            <p className="mt-8 text-slate-600">
-                Aquí irán los carros en proceso, las entregas próximas y los saldos pendientes.
-            </p>
-        </>
-    );
-}
-
 export function NotFoundPage() {
     return (
         <>

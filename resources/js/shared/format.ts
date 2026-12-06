@@ -27,17 +27,39 @@ export function formatDateTime(iso: string): string {
 // Date('2026-12-04')` es el 3 por la noche.
 const calendarFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' });
 
-/** "2026-12-04" → "4 dic 2026". */
-export function formatCalendarDate(date: string): string {
+/** "2026-12-04" a medianoche UTC, para darle formato con `timeZone: 'UTC'`; null si no es una fecha. */
+function calendarDateAtUtc(date: string): Date | null {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
 
     if (match === null) {
-        return date;
+        return null;
     }
 
     const [, year, month, day] = match.map(Number);
 
-    return calendarFormat.format(new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1)));
+    return new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
+}
+
+/** "2026-12-04" → "4 dic 2026". */
+export function formatCalendarDate(date: string): string {
+    const utc = calendarDateAtUtc(date);
+
+    return utc === null ? date : calendarFormat.format(utc);
+}
+
+const longCalendarFormat = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+/** "2026-12-05" → "Sábado, 5 de diciembre". */
+export function formatLongDate(date: string): string {
+    const utc = calendarDateAtUtc(date);
+
+    if (utc === null) {
+        return date;
+    }
+
+    const text = longCalendarFormat.format(utc);
+
+    return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Hoy en el dispositivo, como "AAAA-MM-DD" (el valor de un `<input type="date">`). */
