@@ -10,7 +10,8 @@ use DateTimeImmutable;
  * Orden para mostrar, con el folio de su cotización, el nombre del cliente
  * y los datos del vehículo (aunque hoy estén dados de baja: es historial).
  * `paid` suma los pagos no cancelados; `balance` es lo que falta (negativo
- * si se pagó de más).
+ * si se pagó de más). `atCollaborator` dice con quién está el carro si
+ * salió del taller.
  */
 final readonly class WorkOrderView
 {
@@ -46,5 +47,6 @@ final readonly class WorkOrderView
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
         public ?array $items = null,
+        public ?OffsiteView $atCollaborator = null,
     ) {}
 }

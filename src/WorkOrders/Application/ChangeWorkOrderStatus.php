@@ -10,6 +10,7 @@ use Workshop\Shared\Domain\InvalidValue;
 use Workshop\WorkOrders\Domain\HoldReason;
 use Workshop\WorkOrders\Domain\StatusChange;
 use Workshop\WorkOrders\Domain\WorkOrder;
+use Workshop\WorkOrders\Domain\WorkOrderConflict;
 use Workshop\WorkOrders\Domain\WorkOrderId;
 use Workshop\WorkOrders\Domain\WorkOrderNotFound;
 use Workshop\WorkOrders\Domain\WorkOrderRepository;
@@ -17,12 +18,14 @@ use Workshop\WorkOrders\Domain\WorkOrderStatus;
 
 /**
  * Nueva etapa o espera sobre la versión que se veía (If-Match). Queda en el
- * historial con su nota; regresar y cancelar la piden.
+ * historial con su nota; regresar y cancelar la piden. No se entrega un
+ * carro que sigue en el taller de un colaborador.
  */
 final readonly class ChangeWorkOrderStatus
 {
     public function __construct(
         private WorkOrderRepository $orders,
+        private VehicleWhereabouts $whereabouts,
         private Clock $clock,
     ) {}
 
@@ -55,6 +58,14 @@ final readonly class ChangeWorkOrderStatus
 
         $fields->throwIfInvalid();
         assert($status !== null);
+
+        if ($status === WorkOrderStatus::Delivered) {
+            $holder = $this->whereabouts->collaboratorHolding($id);
+
+            if ($holder !== null) {
+                throw WorkOrderConflict::vehicleAtCollaborator($holder);
+            }
+        }
 
         $order->changeStatus($status, $hold, $note, $input->visibleToCustomer, $this->clock->now());
         $this->orders->save($order);

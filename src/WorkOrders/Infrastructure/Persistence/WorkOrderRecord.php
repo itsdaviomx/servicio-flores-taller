@@ -44,6 +44,12 @@ use Illuminate\Support\Carbon;
  * @property-read int|null $vehicle_year
  * @property-read string|null $vehicle_plate
  * @property-read string|null $paid
+ * @property-read string|null $offsite_assignment_id
+ * @property-read string|null $offsite_collaborator_id
+ * @property-read string|null $offsite_contact_name
+ * @property-read string|null $offsite_workshop_name
+ * @property-read string|null $offsite_sent_on
+ * @property-read string|null $offsite_expected_back_on
  */
 #[Table('work_orders', keyType: 'string', incrementing: false)]
 final class WorkOrderRecord extends Model

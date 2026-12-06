@@ -174,6 +174,36 @@ describe('POST /work-orders/{id}/assignments', function () {
 });
 
 describe('Dónde está el carro', function () {
+    it('la orden dice con quién está y se filtra; no se entrega hasta que regresa', function () {
+        $order = workshopOrder();
+        $other = workshopOrder(key: 901);
+        $id = assignTo($order, ['expectedBackOn' => '2026-12-09'])->json('data.id');
+
+        $this->getJson("/api/v1/work-orders/{$order}")
+            ->assertJsonPath('data.atCollaborator', [
+                'assignmentId' => $id,
+                'collaboratorId' => Ids::PAINTER,
+                'contactName' => 'Pedro Ramírez',
+                'workshopName' => 'Pinturas Ramírez',
+                'sentOn' => '2026-12-05',
+                'expectedBackOn' => '2026-12-09',
+            ]);
+        $this->getJson("/api/v1/work-orders/{$other}")->assertJsonPath('data.atCollaborator', null);
+        $this->getJson('/api/v1/work-orders?filter[location]=collaborator')
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $order);
+
+        deliverOrder($order, 1)
+            ->assertConflict()
+            ->assertJsonPath('code', 'VEHICLE_AT_COLLABORATOR')
+            ->assertJsonPath('detail', 'El carro sigue con Pinturas Ramírez (Pedro Ramírez). Registra que regresó antes de entregarlo.');
+
+        assignmentAction($id, 'completion', [], 1)->assertOk()->assertJsonPath('data.status', 'done');
+
+        $this->getJson("/api/v1/work-orders/{$order}")->assertJsonPath('data.atCollaborator', null);
+        deliverOrder($order, 1)->assertOk()->assertJsonPath('data.status', 'delivered');
+    });
+
     it('GET /assignments?filter[open]=true lista lo que está con cada maestro', function () {
         $order = workshopOrder();
         $out = assignTo($order, ['expectedBackOn' => '2026-12-09'])->json('data.id');
@@ -242,7 +272,7 @@ describe('Corregir, terminar y cancelar', function () {
         patchAssignmentVia($this->id, ['notes' => 'x'], 2)->assertConflict()->assertJsonPath('code', 'ASSIGNMENT_CLOSED');
     });
 
-    it('cancela con motivo', function () {
+    it('cancela con motivo y el carro vuelve a estar en el taller', function () {
         assignmentAction($this->id, 'cancellation', [], 1)
             ->assertUnprocessable()
             ->assertJsonPath('errors.reason', ['Escribe por qué se cancela.']);
@@ -253,6 +283,7 @@ describe('Corregir, terminar y cancelar', function () {
             ->assertJsonPath('data.cancellationReason', 'El maestro no tenía tiempo')
             ->assertJsonPath('data.cancelledAt', '2026-12-05T16:30:00+00:00');
 
+        $this->getJson('/api/v1/work-orders?filter[location]=collaborator')->assertJsonPath('meta.total', 0);
     });
 
     it('no da de baja al maestro con trabajo abierto', function () {
