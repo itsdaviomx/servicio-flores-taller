@@ -9,6 +9,8 @@
  *   `Idempotency-Key` en las acciones que no deben repetirse (POST).
  * - Errores RFC 9457 → ApiError, con los errores por campo listos para el
  *   formulario.
+ * - Archivos (el CSV del reporte) con `download`, pidiendo el formato por
+ *   `Accept`.
  */
 
 const BASE_URL = '/api/v1';
@@ -23,7 +25,7 @@ interface RequestOptions {
     query?: QueryParams | undefined;
     body?: unknown;
     signal?: AbortSignal | undefined;
-    /** Cabeceras propias del endpoint, como `If-Match`. */
+    /** Cabeceras propias del endpoint, como `If-Match` o un `Accept` distinto de JSON. */
     headers?: Record<string, string> | undefined;
 }
 
@@ -155,7 +157,7 @@ async function toApiError(response: Response): Promise<ApiError> {
 
 async function send(method: Method, path: string, options: RequestOptions, retried = false): Promise<Response> {
     const writes = method !== 'GET';
-    const headers: Record<string, string> = { ...options.headers, Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
 
     if (writes) {
         await ensureCsrfCookie();
@@ -217,6 +219,27 @@ async function request<T>(method: Method, path: string, options: RequestOptions 
     return (await response.json()) as T;
 }
 
+/** Un archivo descargado y el nombre que propone el servidor (`Content-Disposition`). */
+export interface DownloadedFile {
+    blob: Blob;
+    filename: string | null;
+}
+
+async function download(
+    path: string,
+    options: { accept: string; query?: QueryParams | undefined; signal?: AbortSignal | undefined },
+): Promise<DownloadedFile> {
+    const response = await send('GET', path, { query: options.query, signal: options.signal, headers: { Accept: options.accept } });
+
+    if (!response.ok) {
+        throw await toApiError(response);
+    }
+
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+
+    return { blob: await response.blob(), filename: /filename="([^"]+)"/.exec(disposition)?.[1] ?? null };
+}
+
 function writeHeaders(options: WriteOptions | undefined): Record<string, string> {
     const headers: Record<string, string> = {};
 
@@ -242,6 +265,8 @@ export const api = {
         request<T>('PATCH', path, { body: changes, headers: writeHeaders(options) }),
     delete: (path: string, options?: WriteOptions) =>
         request<undefined>('DELETE', path, { headers: writeHeaders(options) }),
+    /** GET de un archivo en otro formato (`accept: 'text/csv'`). */
+    download,
 };
 
 /** `{ data: … }` de un recurso individual. */
