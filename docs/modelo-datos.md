@@ -273,14 +273,21 @@ pueda desincronizarse.
 |---|---|---|
 | id | uuid PK | |
 | vehicle_id | uuid FK | siempre ligada al carro |
-| work_order_id, quote_id | uuid FK null | |
-| kind | enum | `intake`, `progress`, `delivery`, `quote` |
-| path | varchar(255) | fuera de `public/` |
-| width, height | smallint | |
+| work_order_id, quote_id | uuid FK null | exactamente uno de los dos |
+| kind | varchar(20) | `intake`, `progress`, `delivery` (orden) o `quote` (cotización) |
+| path | varchar(255) | JPEG en el disco privado, fuera de `public/`: `photos/{vehicle_id}/{id}.jpg` |
+| thumbnail_path | varchar(255) | miniatura de 480 px: `…/{id}-thumb.jpg` |
+| width, height | smallint unsigned | del JPEG guardado (hasta 2048) |
 | bytes | int unsigned | |
 | visible_to_customer | boolean | por defecto `false` |
-| taken_at | datetime | |
+| taken_at | datetime | UTC; sin dato, cuando se subió |
 | timestamps | | |
+
+Índices: `(work_order_id, taken_at)`, `(quote_id, taken_at)` y
+`(vehicle_id, taken_at)`. Una foto se **borra de verdad**, con sus
+archivos: no es un dato contable y puede ser algo que no debía tomarse.
+Las llaves foráneas son `restrict`: una orden o cotización con fotos no se
+borra por accidente.
 
 ### `portal_links`
 | Columna | Tipo | Notas |

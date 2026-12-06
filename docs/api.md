@@ -17,8 +17,9 @@ interna, al portal del cliente y a la sincronización offline (fase 1.5).
 ### Formato
 
 - Peticiones y respuestas en JSON (`application/json`), UTF-8. `PATCH` usa
-  `application/merge-patch+json`. Otro `Content-Type` → `415` con la cabecera
-  `Accept` indicando el esperado; un cuerpo que no es un objeto JSON → `400`.
+  `application/merge-patch+json`; subir una foto, `multipart/form-data`.
+  Otro `Content-Type` → `415` con la cabecera `Accept` indicando el
+  esperado; un cuerpo que no es un objeto JSON → `400`.
 - **Campos en `camelCase`** en el JSON; `snake_case` en la base. La traducción
   vive en el adaptador HTTP de cada módulo (p. ej. `CustomersJson`).
 - Identificadores: UUID en texto. Fechas: `YYYY-MM-DD`. Fechas con hora:
@@ -69,9 +70,10 @@ debe duplicarse:
   recurso (`200`). Es idempotente por definición de `PUT`.
 - **`POST` que crean algo o tienen efectos económicos** (alta de orden,
   conversión de cotización a orden, decisiones, pagos, mandar trabajo a un
-  colaborador) exigen la cabecera
+  colaborador, subir fotos) exigen la cabecera
   `Idempotency-Key` (UUID). La misma clave con la misma
-  petición (método, ruta y cuerpo; el orden de los campos no importa)
+  petición (método, ruta y cuerpo; el orden de los campos no importa; en
+  `multipart/form-data`, los campos y el SHA-256 de cada archivo)
   devuelve la respuesta original durante 24 h y la marca
   `Idempotent-Replayed: true`; con otra petición →
   `422 IDEMPOTENCY_KEY_REUSED`. Sin la cabecera, o si no es UUID → `400`.
@@ -700,10 +702,65 @@ para que Excel no lo ejecute.
 ### Fotos
 | Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `/vehicles/{id}/photos` | Subida `multipart/form-data`; máx. 5 MB; se comprime en el servidor |
-| `GET` | `/photos/{id}/file` | Archivo; solo con sesión |
-| `PATCH` | `/photos/{id}` | `visibleToCustomer`, tipo |
-| `DELETE` | `/photos/{id}` | Baja |
+| `GET` | `/work-orders/{id}/photos` | Fotos de la orden, paginadas; `sort=takenAt` de la primera a la última (defecto) o `-takenAt` |
+| `POST` | `/work-orders/{id}/photos` | Subir una foto (`multipart/form-data` + `Idempotency-Key`): `201` + `Location` |
+| `GET` | `/quotes/{id}/photos` | Fotos de la cotización; mismos parámetros |
+| `POST` | `/quotes/{id}/photos` | Subir una foto a la cotización; igual que en la orden |
+| `GET` | `/photos/{id}` | Detalle |
+| `GET` | `/photos/{id}/file` | El JPEG; `?size=thumbnail` para la miniatura. Solo con sesión |
+| `PATCH` | `/photos/{id}` | Merge Patch de `kind` y `visibleToCustomer` |
+| `DELETE` | `/photos/{id}` | Borra la foto y sus archivos: `204` |
+
+Una foto es del carro y de **una sola** orden o cotización. Una orden que
+salió de una cotización no copia sus fotos: la app muestra las dos listas.
+
+Campos de la subida (una foto por petición):
+
+- `file` (obligatorio): JPG, PNG o WebP de hasta 5 MB y 30 megapíxeles.
+  Otro formato, un archivo dañado o algo que no es imagen → `422` en `file`.
+  Un cuerpo mayor de lo que acepta PHP no llega a validarse →
+  `413 PAYLOAD_TOO_LARGE`.
+- `kind`: en una orden es obligatorio, `intake` (recepción), `progress`
+  (avance) o `delivery` (entrega). En una cotización solo `quote`, que es el
+  valor por omisión.
+- `visibleToCustomer` (`true` o `false`; defecto `false`): si el cliente la
+  ve en el portal.
+- `takenAt` (ISO-8601 con zona): cuándo se tomó. Sin él, ahora. No puede ser
+  futuro (con una hora de tolerancia por relojes desfasados).
+
+**Lo que se guarda.** El servidor vuelve a codificar toda foto como JPEG
+progresivo de hasta 2048 px por lado, más una miniatura de 480 px:
+endereza la foto según la cámara (EXIF) y descarta los metadatos, GPS
+incluido. `width`, `height` y `bytes` son los del JPEG guardado. La app ya
+la reduce en el iPad antes de subirla, así sube rápido con mala señal.
+
+**El archivo.** `GET /photos/{id}/file` responde `image/jpeg` con la sesión
+de la app, como el resto de la API (`Cache-Control: no-store`). Un `<img>`
+lo pide con `referrerpolicy="origin"`: Sanctum reconoce la sesión por el
+origen. El cliente verá en el portal solo las marcadas como visibles.
+
+**Cambios.** `kind` respeta el dueño: una foto de orden solo cambia entre
+`intake`, `progress` y `delivery`; la de una cotización siempre es `quote`.
+Sin `version` ni `If-Match`: marcarla o cambiarle el tipo no choca con
+nada.
+
+```json
+{
+  "data": {
+    "id": "0193a6f5-…",
+    "vehicleId": "0193a6f1-…",
+    "workOrderId": "0193a6f3-…",
+    "quoteId": null,
+    "kind": "intake",
+    "width": 2048,
+    "height": 1536,
+    "bytes": 412345,
+    "visibleToCustomer": false,
+    "takenAt": "2026-12-05T16:25:00+00:00",
+    "createdAt": "2026-12-05T16:30:00+00:00"
+  }
+}
+```
 
 ### Inicio, reportes y bitácora
 | Método | Ruta | Descripción |
