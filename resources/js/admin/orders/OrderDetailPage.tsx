@@ -12,8 +12,10 @@ import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
 import { BALANCE_TONES, balanceLabel, balanceState } from '../payments/parts';
 import { PaymentsSection } from '../payments/PaymentsSection';
+import { PhotosSection } from '../photos/PhotosSection';
 import { ItemsTable } from '../quotes/ItemsTable';
 import { quoteVehicleTitle, Section } from '../quotes/parts';
+import type { PhotoKind } from '../photos/api';
 import { useOrder, type WorkOrder } from './api';
 import {
     formatMileage,
@@ -55,6 +57,15 @@ export function MissingOrder() {
             <EmptyState title="Esta orden no existe." />
         </>
     );
+}
+
+/** Lo que se propone fotografiar según la etapa: cómo llegó, el avance o cómo se entrega. */
+function photoKindFor(order: WorkOrder): PhotoKind {
+    if (order.status === 'received') {
+        return 'intake';
+    }
+
+    return order.status === 'ready' || order.status === 'delivered' ? 'delivery' : 'progress';
 }
 
 function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => void }) {
@@ -158,6 +169,12 @@ function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => vo
                         total={order.total}
                     />
                 </Section>
+
+                <PhotosSection
+                    owner={{ type: 'order', id: order.id }}
+                    defaultKind={photoKindFor(order)}
+                    sourceQuoteId={order.quoteId}
+                />
 
                 <AssignmentsSection order={order} />
 

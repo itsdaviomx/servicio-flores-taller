@@ -91,9 +91,10 @@ src/                        Namespace Workshop\ — el núcleo, por módulo
 ├── Customers/              Clientes y vehículos
 ├── Catalog/                Servicios y precios de referencia
 ├── Quotes/                 Cotizaciones, partidas, decisiones
-├── WorkOrders/             Órdenes, etapas, fotos
+├── WorkOrders/             Órdenes, etapas, tablero de Inicio
 ├── Collaborators/          Colaboradores y asignaciones
 ├── Payments/               Pagos, saldos, export para la contadora
+├── Photos/                 Fotos de órdenes y cotizaciones
 └── Portal/                 Links y vista pública del cliente
 
 Cada módulo:
@@ -196,6 +197,18 @@ flowchart LR
   la lista a la que lleva. Responde solo números: las listas cortas del
   Inicio son los listados de siempre con `perPage` chico. Los saldos se
   suman con `Money`, no en SQL, porque SQLite los sumaría como flotantes.
+- **Fotos: un módulo aparte.** Son de una orden o de una cotización, así
+  que no caben en ninguno de los dos; `Photos` pregunta por el dueño (y su
+  carro) con su puerto `PhotoOwners`, cuyo adaptador usa los repositorios
+  de Órdenes y Cotizaciones. El procesamiento y el disco también son
+  puertos (`PhotoProcessor`, `PhotoFiles`): el caso de uso se prueba sin GD
+  ni archivos, y si guardar en la base falla borra lo que ya escribió.
+  `GdPhotoProcessor` usa GD, que trae PHP en el hosting compartido: sin
+  Imagick ni programas externos. Toda foto se vuelve a codificar, venga de
+  la app o no: un JPEG limpio, enderezado según el EXIF, sin metadatos (el
+  GPS de la cámara no se guarda) y con tamaño acotado (2048 px, más una
+  miniatura de 480). Los archivos van al disco privado (`storage/app/private`),
+  nunca a `public/`, y se sirven por la API con la sesión.
 - **El IVA se desglosa al reportar, no al guardar.** Los importes se guardan
   con IVA incluido; `TaxRate` (dominio de `Shared`, tasa de `TAX_RATE`)
   separa base e IVA de cada pago en enteros, sin flotantes, y los totales
@@ -313,6 +326,17 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   cada "Ver todas" abre la lista filtrada que lo explica. Se vuelve a pedir
   cada vez que se abre o se regresa a la app (`staleTime: 0`): lo cambian
   órdenes, pagos y colaboradores, también desde otro equipo.
+- **Fotos:** en el detalle de la orden y de la cotización. "Agregar fotos"
+  abre en el iPad la cámara o la galería y acepta varias; cada una se
+  reduce en el navegador (2048 px, JPEG; `createImageBitmap` la endereza) y
+  se sube una por una con su propia `Idempotency-Key`, así un reintento no
+  la duplica. Las que fallan se quedan en la lista con el motivo para
+  reintentar o descartar. En la orden se elige el tipo (recepción, avance,
+  entrega); por omisión, el que toca según la etapa. Una orden que salió de
+  una cotización muestra arriba las fotos "Al cotizar". El visor deja
+  marcar si el cliente la ve, cambiar el tipo y borrar. Las `<img>` van con
+  `referrerPolicy="origin"`, como el cliente HTTP, para que Sanctum
+  reconozca la sesión.
 - **Según el ancho del contenido**, no de la pantalla (container queries):
   en el iPad vertical la barra lateral deja poco espacio, así que las
   partidas y los pagos del mes se ven como tarjetas y la búsqueda va arriba
@@ -371,7 +395,9 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 - HTTPS obligatorio (AutoSSL) y HSTS.
 - Contraseña con hash (bcrypt/argon2), login con límite de intentos.
 - CSRF en todas las peticiones con cookie; `SameSite=Lax`.
-- Fotos fuera de `public/`, servidas solo tras autorizar (interna o portal).
+- Fotos fuera de `public/`, servidas solo tras autorizar (interna o portal),
+  re-codificadas en el servidor: nunca se guarda ni se sirve el archivo
+  original, ni sus metadatos.
 - Cabeceras: CSP, `X-Content-Type-Options`, `X-Frame-Options`,
   `Referrer-Policy`, `Cache-Control: no-store` en la API.
 - `X-Robots-Tag: noindex` en todo el subdominio.

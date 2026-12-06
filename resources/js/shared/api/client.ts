@@ -24,6 +24,8 @@ export type QueryParams = Record<string, string | number | null | undefined>;
 interface RequestOptions {
     query?: QueryParams | undefined;
     body?: unknown;
+    /** Formulario con archivos (`multipart/form-data`) en lugar de JSON. */
+    form?: FormData | undefined;
     signal?: AbortSignal | undefined;
     /** Cabeceras propias del endpoint, como `If-Match` o un `Accept` distinto de JSON. */
     headers?: Record<string, string> | undefined;
@@ -164,7 +166,8 @@ async function send(method: Method, path: string, options: RequestOptions, retri
         headers['X-XSRF-TOKEN'] = readCookie('XSRF-TOKEN') ?? '';
     }
 
-    if (options.body !== undefined) {
+    // Con un formulario, el navegador pone `multipart/form-data` y su separador.
+    if (options.body !== undefined && options.form === undefined) {
         headers['Content-Type'] = method === 'PATCH' ? 'application/merge-patch+json' : 'application/json';
     }
 
@@ -179,7 +182,7 @@ async function send(method: Method, path: string, options: RequestOptions, retri
             // al mismo origen no lleva Origin y la página es `no-referrer`, así que
             // aquí se manda el Referer con solo el origen (sin ruta ni búsqueda).
             referrerPolicy: 'origin',
-            body: options.body === undefined ? null : JSON.stringify(options.body),
+            body: options.form ?? (options.body === undefined ? null : JSON.stringify(options.body)),
             signal: options.signal ?? null,
         });
     } catch (error) {
@@ -265,6 +268,9 @@ export const api = {
         request<T>('PATCH', path, { body: changes, headers: writeHeaders(options) }),
     delete: (path: string, options?: WriteOptions) =>
         request<undefined>('DELETE', path, { headers: writeHeaders(options) }),
+    /** POST de un formulario con archivos (las fotos). */
+    upload: <T>(path: string, form: FormData, options?: WriteOptions) =>
+        request<T>('POST', path, { form, headers: writeHeaders(options) }),
     /** GET de un archivo en otro formato (`accept: 'text/csv'`). */
     download,
 };

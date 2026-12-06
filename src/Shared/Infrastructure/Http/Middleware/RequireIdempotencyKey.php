@@ -6,6 +6,7 @@ namespace Workshop\Shared\Infrastructure\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 use Workshop\Shared\Infrastructure\Http\IdempotencyFailure;
@@ -67,12 +68,34 @@ final readonly class RequireIdempotencyKey
         return $response;
     }
 
-    /** Método, ruta y cuerpo JSON con las llaves ordenadas (el orden no cambia la petición). */
+    /**
+     * Método, ruta y cuerpo con las llaves ordenadas (el orden no cambia la
+     * petición). En un formulario con archivos (fotos), los campos y el
+     * SHA-256 de cada archivo: otra foto con la misma clave es otra petición.
+     */
     private function fingerprint(Request $request): string
     {
-        $body = $request->isJson() ? $request->json()->all() : [];
+        $body = $request->isJson()
+            ? $request->json()->all()
+            : [...$request->request->all(), ...self::fileHashes($request->allFiles())];
 
         return hash('sha256', $request->method().' '.$request->path()."\n".json_encode(self::sorted($body), JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $files
+     * @return array<array-key, mixed>
+     */
+    private static function fileHashes(array $files): array
+    {
+        return array_map(
+            fn (mixed $file): mixed => match (true) {
+                $file instanceof UploadedFile => 'sha256:'.(hash_file('sha256', $file->getPathname()) ?: ''),
+                is_array($file) => self::fileHashes($file),
+                default => null,
+            },
+            $files,
+        );
     }
 
     private static function sorted(mixed $value): mixed
