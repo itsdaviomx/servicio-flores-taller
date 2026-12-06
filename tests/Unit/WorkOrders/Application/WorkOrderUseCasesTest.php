@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Tests\Support\FakeVehicleWhereabouts;
 use Tests\Support\FakeWorkOrderReferences;
 use Tests\Support\FixedClock;
 use Tests\Support\Ids;
@@ -188,7 +189,8 @@ describe('PatchWorkOrder y ReplaceWorkOrderItems', function () {
 describe('ChangeWorkOrderStatus', function () {
     beforeEach(function () {
         $this->register->handle(new WorkOrderInput(Ids::VERSA));
-        $this->change = new ChangeWorkOrderStatus($this->orders, $this->clock);
+        $this->whereabouts = new FakeVehicleWhereabouts;
+        $this->change = new ChangeWorkOrderStatus($this->orders, $this->whereabouts, $this->clock);
     });
 
     it('registra la etapa y la espera en el historial', function () {
@@ -220,6 +222,17 @@ describe('ChangeWorkOrderStatus', function () {
             ->toBe(['status' => ['La orden ya está en «Recibida».']])
             ->and(validationErrors(fn () => $this->change->handle($this->id, 1, new StatusChangeInput('paint', note: str_repeat('a', 256)))))
             ->toBe(['note' => ['Máximo 255 caracteres en la nota.']]);
+    });
+
+    it('no entrega un carro que sigue con un colaborador; sí lo cancela', function () {
+        $this->whereabouts->sendTo(Ids::ORDER, 'Pinturas Ramírez (Pedro Ramírez)');
+
+        expect(fn () => $this->change->handle($this->id, 1, new StatusChangeInput('delivered')))
+            ->toThrow(WorkOrderConflict::class, 'El carro sigue con Pinturas Ramírez (Pedro Ramírez). Registra que regresó antes de entregarlo.');
+
+        $this->change->handle($this->id, 1, new StatusChangeInput('cancelled', note: 'El cliente se lo llevó a otro taller'));
+
+        expect($this->orders->stored(Ids::ORDER)?->status())->toBe(WorkOrderStatus::Cancelled);
     });
 
     it('una orden entregada ya no cambia', function () {

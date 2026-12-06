@@ -35,6 +35,14 @@ final class Ids
 
     public const OTHER_PAYMENT = '0193a6f0-0000-7000-8000-000000000402';
 
+    public const PAINTER = '0193a6f0-0000-7000-8000-000000000501';
+
+    public const UPHOLSTERER = '0193a6f0-0000-7000-8000-000000000502';
+
+    public const ASSIGNMENT = '0193a6f0-0000-7000-8000-000000000601';
+
+    public const OTHER_ASSIGNMENT = '0193a6f0-0000-7000-8000-000000000602';
+
     /** Formato válido, pero nunca se guarda. */
     public const MISSING = '0193a6f0-0000-7000-8000-0000000000ff';
 }

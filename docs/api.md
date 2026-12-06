@@ -68,7 +68,8 @@ debe duplicarse:
   `/quotes/{id}`): repetir la petición con los mismos datos devuelve el mismo
   recurso (`200`). Es idempotente por definición de `PUT`.
 - **`POST` que crean algo o tienen efectos económicos** (alta de orden,
-  conversión de cotización a orden, decisiones, pagos) exigen la cabecera
+  conversión de cotización a orden, decisiones, pagos, mandar trabajo a un
+  colaborador) exigen la cabecera
   `Idempotency-Key` (UUID). La misma clave con la misma
   petición (método, ruta y cuerpo; el orden de los campos no importa)
   devuelve la respuesta original durante 24 h y la marca
@@ -86,9 +87,11 @@ debe duplicarse:
 
 ### Concurrencia optimista
 
-- Cotizaciones, órdenes y pagos tienen `version`. Su `GET` devuelve `ETag: "v7"`.
+- Cotizaciones, órdenes, pagos y asignaciones tienen `version`. Su `GET`
+  devuelve `ETag: "v7"`.
 - `PATCH`, `PUT /items`, `DELETE`, las decisiones (en persona y del
-  portal), los cambios de etapa y la cancelación de un pago llevan
+  portal), los cambios de etapa, la cancelación de un pago y terminar o
+  cancelar una asignación llevan
   `If-Match: "v7"`. Si alguien cambió el recurso mientras tanto → `412`.
   Sin `If-Match` en esos endpoints → `428`.
 - Es lo que garantiza que el cliente acepta **exactamente** la cotización que
@@ -132,7 +135,7 @@ campo:
 | `401` | `UNAUTHENTICATED` | Sin sesión o sesión vencida |
 | `403` | `FORBIDDEN` | Autenticado, pero sin permiso (ej. portal fuera de su trabajo) |
 | `404` | `NOT_FOUND` | La ruta no existe (incluye un ID que no es UUID) |
-| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, `QUOTE_NOT_FOUND`, `WORK_ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND` | El recurso no existe o fue dado de baja |
+| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, `QUOTE_NOT_FOUND`, `WORK_ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND`, `COLLABORATOR_NOT_FOUND`, `ASSIGNMENT_NOT_FOUND` | El recurso no existe o fue dado de baja |
 | `405` | `METHOD_NOT_ALLOWED` | Con cabecera `Allow` |
 | `406` | `NOT_ACCEPTABLE` | El reporte de pagos se pidió en un formato que no es JSON ni CSV |
 | `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED`, `QUOTE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
@@ -140,9 +143,13 @@ campo:
 | `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; dar de baja una que no es borrador |
 | `409` | `QUOTE_ALREADY_DECIDED`, `QUOTE_WITHOUT_ITEMS` | Decidir una cotización ya aceptada o rechazada; aceptar una sin partidas |
 | `409` | `QUOTE_NOT_ACCEPTED`, `QUOTE_ALREADY_CONVERTED`, `VEHICLE_DELETED` | Convertir en orden una cotización que no está aceptada, que ya se convirtió o cuyo vehículo se dio de baja |
-| `409` | `WORK_ORDER_CLOSED` | Cambiar una orden entregada o cancelada |
+| `409` | `WORK_ORDER_CLOSED` | Cambiar una orden entregada o cancelada, o mandarle trabajo a un colaborador |
+| `409` | `VEHICLE_AT_COLLABORATOR` | Entregar una orden cuyo carro sigue en el taller de un colaborador |
 | `409` | `WORK_ORDER_CANCELLED` | Registrar un pago en una orden cancelada |
 | `409` | `PAYMENT_CANCELLED` | Corregir o volver a cancelar un pago cancelado |
+| `409` | `VEHICLE_ALREADY_OUT` | Mandar el carro a un colaborador cuando ya está con otro |
+| `409` | `ASSIGNMENT_CLOSED` | Corregir, terminar o cancelar una asignación terminada o cancelada |
+| `409` | `COLLABORATOR_HAS_OPEN_ASSIGNMENTS` | Dar de baja a un colaborador con trabajos abiertos |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
 | `412` | `PRECONDITION_FAILED` | `If-Match` mal formado o ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
@@ -391,7 +398,7 @@ Fechas con hora en UTC (ISO 8601); las fechas sin hora (`issuedOn`,
 ### Órdenes de trabajo
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/work-orders` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas; `filter[status]` (una etapa, u `open` = las que siguen en el taller), `filter[customerId]`, `filter[vehicleId]`, `filter[overdue]=true` (abiertas con entrega estimada antes de hoy), `filter[owing]=true` (no canceladas con saldo pendiente, entregadas incluidas). `sort`: `receivedAt`, `promisedOn` (las que no tienen fecha van al final), `number`, `total` (defecto `-receivedAt`) |
+| `GET` | `/work-orders` | Lista sin partidas. `q` busca en folio, nombre del cliente y placas; `filter[status]` (una etapa, u `open` = las que siguen en el taller), `filter[customerId]`, `filter[vehicleId]`, `filter[overdue]=true` (abiertas con entrega estimada antes de hoy), `filter[owing]=true` (no canceladas con saldo pendiente, entregadas incluidas), `filter[location]=collaborator` (el carro está en el taller de un colaborador). `sort`: `receivedAt`, `promisedOn` (las que no tienen fecha van al final), `number`, `total` (defecto `-receivedAt`) |
 | `POST` | `/work-orders` | Orden sin cotización previa (`Idempotency-Key`): `201` + `Location` + `ETag` |
 | `POST` | `/quotes/{id}/work-order` | El carro de una cotización aceptada llega (`Idempotency-Key`): copia cliente, vehículo, partidas y descuento; el cuerpo trae solo la recepción. `201` + `Location` + `ETag` |
 | `GET` | `/work-orders/{id}` | Detalle con partidas; `ETag` |
@@ -399,7 +406,6 @@ Fechas con hora en UTC (ISO 8601); las fechas sin hora (`issuedOn`,
 | `PUT` | `/work-orders/{id}/items` | Cuerpo `{"items": [...]}`: reemplaza las partidas y recalcula (`If-Match`) |
 | `GET` | `/work-orders/{id}/status-changes` | Historial de etapas, paginado; `sort=changedAt` del primero al último (defecto `-changedAt`) |
 | `POST` | `/work-orders/{id}/status-changes` | Nueva etapa o espera (`If-Match`); `200` con la orden |
-| `GET` | `/work-orders?filter[location]=collaborator` | *(con colaboradores)* Órdenes con trabajo fuera del taller |
 | `POST` | `/work-orders/{id}/links` | *(siguiente paso)* Link del portal para una orden sin cotización |
 
 Campos de escritura:
@@ -421,6 +427,8 @@ Campos de escritura:
 `receivedAt` (llegada) lo pone el servidor; `deliveredAt`, al entregar.
 `paid` (suma de los pagos no cancelados) y `balance` (`total − paid`;
 negativo si se pagó de más) se calculan al leer: ver [Pagos](#pagos).
+`atCollaborator` dice con quién está el carro si salió del taller (`null`
+si está aquí): ver [Colaboradores y asignaciones](#colaboradores-y-asignaciones).
 
 **Folio.** `ORD-AAAA-NNNN`, consecutivo por año, con las mismas reglas que
 el de cotización.
@@ -429,7 +437,9 @@ el de cotización.
 `ready` → `delivered`, más `cancelled`. No todo trabajo pasa por todas: se
 puede avanzar a cualquier etapa posterior. Regresar es retrabajo y exige
 `note`; cancelar también. `delivered` y `cancelled` son finales: después ya
-no cambian ni etapa ni datos (`409 WORK_ORDER_CLOSED`).
+no cambian ni etapa ni datos (`409 WORK_ORDER_CLOSED`). No se entrega un
+carro que sigue en el taller de un colaborador (`409
+VEHICLE_AT_COLLABORATOR`): primero se registra que regresó.
 
 **Espera.** `holdReason` (`parts`: refacciones; `authorization`:
 autorización del cliente o la aseguradora) se combina con la etapa: "en
@@ -475,6 +485,14 @@ tiene `fromStatus: null`. Las órdenes no se borran: se cancelan con motivo.
     "total": "3500.00",
     "paid": "1500.00",
     "balance": "2000.00",
+    "atCollaborator": {
+      "assignmentId": "0193a6f5-…",
+      "collaboratorId": "0193a6f4-…",
+      "contactName": "Pedro Ramírez",
+      "workshopName": "Pinturas del Valle",
+      "sentOn": "2026-12-06",
+      "expectedBackOn": "2026-12-09"
+    },
     "notes": null,
     "version": 3,
     "createdAt": "2026-12-05T16:30:00+00:00",
@@ -493,13 +511,89 @@ tiene `fromStatus: null`. Las órdenes no se borran: se cancelan con motivo.
 ```
 
 ### Colaboradores y asignaciones
+Otros talleres o maestros a quienes se manda parte de un trabajo. No entran
+al sistema y el cliente no los ve.
+
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` · `POST` | `/collaborators` | Lista (`filter[active]`, `q`), alta |
-| `GET` · `PATCH` · `DELETE` | `/collaborators/{id}` | Detalle, actualización, baja |
-| `GET` | `/assignments` | Lista; `filter[open]=true` = "¿dónde están los carros?" |
-| `POST` | `/work-orders/{id}/assignments` | Mandar trabajo a un colaborador |
-| `PATCH` | `/assignments/{id}` | Registrar regreso, terminar o cancelar |
+| `GET` | `/collaborators` | Lista. `q` busca en nombre del maestro, del taller y teléfonos (por dígitos); `filter[active]=true\|false`, `filter[specialty]`. `sort`: `name`, `workshopName` (sin taller al final), `createdAt` (defecto `name`) |
+| `POST` | `/collaborators` | Alta con ID del servidor; `active` opcional (defecto `true`). Sin `PUT`: no se crean offline |
+| `GET` | `/collaborators/{id}` | Detalle |
+| `PATCH` | `/collaborators/{id}` | Merge Patch; `active: false` deja de ofrecerlo para trabajos nuevos sin tocar los que tiene |
+| `DELETE` | `/collaborators/{id}` | Baja lógica; con trabajos abiertos → `409 COLLABORATOR_HAS_OPEN_ASSIGNMENTS` (se marca inactivo) |
+| `GET` | `/assignments` | Lista sin `q`. `filter[open]=true` = "¿dónde están los carros?", `filter[collaboratorId]`, `filter[vehicleLocation]`. `sort`: `sentOn`, `expectedBackOn` (sin fecha al final) (defecto `-sentOn`) |
+| `GET` | `/work-orders/{id}/assignments` | Las de la orden, terminadas y canceladas incluidas; `sort=sentOn` del primero al último (defecto) o `-sentOn` |
+| `POST` | `/work-orders/{id}/assignments` | Mandar trabajo a un colaborador (`Idempotency-Key`): `201` + `Location` + `ETag` |
+| `GET` | `/assignments/{id}` | Detalle; `ETag` |
+| `PATCH` | `/assignments/{id}` | Merge Patch de lo acordado mientras está abierta (`If-Match`) |
+| `POST` | `/assignments/{id}/completion` | El carro regresó o el maestro acabó (`If-Match`); cuerpo opcional `{ "finishedOn": "2026-12-08" }` (defecto: hoy). `200` con la asignación |
+| `POST` | `/assignments/{id}/cancellation` | No se hizo: `{ "reason": "…" }` obligatorio, hasta 255 (`If-Match`). `200` con la asignación |
+
+Campos del colaborador: `contactName` (obligatorio, hasta 150: el maestro),
+`workshopName` (hasta 150), `specialty` (obligatorio: `bodywork`, `paint`,
+`mechanical`, `upholstery`, `glass`, `other`), `phone` y `whatsapp` (10
+dígitos, como en clientes), `address` (hasta 255), `mapsUrl` (hasta 500,
+solo `http`/`https`: la app lo abre como enlace), `notes` (hasta 2000) y
+`active`. Cada uno trae `openAssignments`: cuántos trabajos tiene abiertos.
+
+Campos de la asignación (todos texto o `null`):
+
+- `collaboratorId` (obligatorio): un colaborador vigente y activo. Al
+  corregir, el de siempre puede estar inactivo; cambiarlo exige uno activo.
+- `scope` (obligatorio, hasta 255): qué se le mandó a hacer.
+- `vehicleLocation` (obligatorio): `collaborator` (el carro sale a su
+  taller) o `shop` (el maestro viene).
+- `sentOn` (`AAAA-MM-DD`, defecto hoy; nunca futuro) y `expectedBackOn`
+  (opcional, no antes de `sentOn`).
+- `agreedCost` (`"2500.00"`, de 0 a `99999999.99`): lo que se le pagará,
+  con IVA. Costo interno: no sale en el portal.
+- `notes` (hasta 2000).
+
+**Qué órdenes reciben asignaciones.** Las que existen (`404
+WORK_ORDER_NOT_FOUND`) y siguen en el taller: ni entregadas ni canceladas
+(`409 WORK_ORDER_CLOSED`).
+
+**El carro está en un solo lugar.** Mientras una asignación con
+`vehicleLocation: collaborator` está abierta, el carro está con ese maestro:
+otra que lo saque responde `409 VEHICLE_ALREADY_OUT`, y la orden no se
+entrega (`409 VEHICLE_AT_COLLABORATOR`). Un maestro que viene (`shop`) no
+mueve el carro y puede haber varios a la vez.
+
+**Estados.** `open` → `done` (con `finishedOn`, entre `sentOn` y hoy) o
+`cancelled` (con `cancelledAt` y `cancellationReason`). Terminada o
+cancelada ya no cambia (`409 ASSIGNMENT_CLOSED`).
+
+```json
+{
+  "data": {
+    "id": "0193a6f5-…",
+    "workOrder": { "id": "0193a6f3-…", "number": "ORD-2026-0007", "status": "paint" },
+    "customerName": "Ana López",
+    "vehicle": { "make": "Nissan", "model": "Versa", "year": 2019, "plate": "TNM1234" },
+    "collaborator": {
+      "id": "0193a6f4-…",
+      "contactName": "Pedro Ramírez",
+      "workshopName": "Pinturas del Valle",
+      "specialty": "paint",
+      "phone": "5551230101",
+      "whatsapp": null
+    },
+    "scope": "Pintar cofre y salpicadera derecha",
+    "vehicleLocation": "collaborator",
+    "status": "open",
+    "sentOn": "2026-12-06",
+    "expectedBackOn": "2026-12-09",
+    "finishedOn": null,
+    "agreedCost": "3500.00",
+    "notes": "Se llevó el código de color",
+    "cancelledAt": null,
+    "cancellationReason": null,
+    "version": 1,
+    "createdAt": "2026-12-06T15:00:00+00:00",
+    "updatedAt": "2026-12-06T15:00:00+00:00"
+  }
+}
+```
 
 ### Pagos
 | Método | Ruta | Descripción |

@@ -6,11 +6,11 @@ namespace Workshop\Customers\Application;
 
 use Workshop\Customers\Domain\CustomerDetails;
 use Workshop\Customers\Domain\EmailAddress;
-use Workshop\Customers\Domain\PhoneNumber;
 use Workshop\Customers\Domain\TaxId;
 use Workshop\Customers\Domain\TaxProfile;
 use Workshop\Shared\Application\FieldParser;
 use Workshop\Shared\Application\InvalidInput;
+use Workshop\Shared\Domain\PhoneNumber;
 
 /**
  * Datos de un cliente tal como llegan (texto sin validar). Los nombres de

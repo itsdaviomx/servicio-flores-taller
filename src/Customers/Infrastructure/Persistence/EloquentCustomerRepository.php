@@ -9,9 +9,9 @@ use Workshop\Customers\Domain\CustomerDetails;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\CustomerRepository;
 use Workshop\Customers\Domain\EmailAddress;
-use Workshop\Customers\Domain\PhoneNumber;
 use Workshop\Customers\Domain\TaxId;
 use Workshop\Customers\Domain\TaxProfile;
+use Workshop\Shared\Domain\PhoneNumber;
 
 /** Adaptador: implementa el puerto CustomerRepository con Eloquent. */
 final class EloquentCustomerRepository implements CustomerRepository

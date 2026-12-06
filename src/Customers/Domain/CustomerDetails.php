@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Workshop\Customers\Domain;
 
+use Workshop\Shared\Domain\PhoneNumber;
 use Workshop\Shared\Domain\Text;
 
 /** Todo lo que se sabe de un cliente, ya validado. */

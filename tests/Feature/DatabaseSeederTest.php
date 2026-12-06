@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Database\Seeders\DatabaseSeeder;
+use Workshop\Collaborators\Infrastructure\Persistence\AssignmentRecord;
+use Workshop\Collaborators\Infrastructure\Persistence\CollaboratorRecord;
 use Workshop\Payments\Infrastructure\Persistence\PaymentRecord;
 use Workshop\Quotes\Infrastructure\Persistence\QuoteDecisionRecord;
 use Workshop\Quotes\Infrastructure\Persistence\QuoteRecord;
@@ -47,6 +49,14 @@ it('llena la base de demostración con cotizaciones válidas y folios en orden',
         ->and($active($delivered->id)->where('invoiced', true)->count())->toBe(1)
         ->and($payments[$inPaint->id]->whereNotNull('cancelled_at')->count())->toBe(1)
         ->and($active($inPaint->id)->sole()->is_deposit)->toBeTrue();
+
+    // Maestros externos: el carro en pintura está con el pintor; uno inactivo.
+    $assignments = AssignmentRecord::query()->get();
+
+    expect(CollaboratorRecord::query()->count())->toBe(4)
+        ->and(CollaboratorRecord::query()->where('active', false)->count())->toBe(1)
+        ->and($assignments->pluck('status')->countBy()->sortKeys()->all())->toBe(['cancelled' => 1, 'done' => 1, 'open' => 2])
+        ->and($assignments->where('status', 'open')->where('vehicle_location', 'collaborator')->sole()->work_order_id)->toBe($inPaint->id);
 
     $quotes->each(function (QuoteRecord $quote): void {
         expect($quote->items)->not->toBeEmpty()

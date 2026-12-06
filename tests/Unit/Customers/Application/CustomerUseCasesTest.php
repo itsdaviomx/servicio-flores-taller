@@ -16,11 +16,11 @@ use Workshop\Customers\Domain\Customer;
 use Workshop\Customers\Domain\CustomerDetails;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\CustomerNotFound;
-use Workshop\Customers\Domain\PhoneNumber;
 use Workshop\Customers\Domain\RecordWasDeleted;
 use Workshop\Customers\Domain\Vehicle;
 use Workshop\Customers\Domain\VehicleDetails;
 use Workshop\Customers\Domain\VehicleId;
+use Workshop\Shared\Domain\PhoneNumber;
 
 beforeEach(function () {
     $this->customers = new InMemoryCustomerRepository;

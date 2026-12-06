@@ -114,6 +114,7 @@ describe('POST /work-orders', function () {
                 'total' => '700.00',
                 'paid' => '0.00',
                 'balance' => '700.00',
+                'atCollaborator' => null,
                 'notes' => null,
                 'version' => 1,
                 'createdAt' => '2026-12-05T16:30:00+00:00',
@@ -347,7 +348,7 @@ describe('GET /work-orders', function () {
     it('rechaza filtros que no existen o mal formados', function () {
         $this->getJson('/api/v1/work-orders?filter[status]=pintura')->assertBadRequest()->assertJsonPath('code', 'INVALID_PARAMETER');
         $this->getJson('/api/v1/work-orders?filter[overdue]=1')->assertBadRequest();
-        $this->getJson('/api/v1/work-orders?filter[location]=collaborator')->assertBadRequest();
+        $this->getJson('/api/v1/work-orders?filter[location]=shop')->assertBadRequest();
         $this->getJson('/api/v1/work-orders/'.Ids::MISSING)->assertNotFound()->assertJsonPath('code', 'WORK_ORDER_NOT_FOUND');
         $this->getJson('/api/v1/work-orders/'.Ids::MISSING.'/status-changes')->assertNotFound();
     });

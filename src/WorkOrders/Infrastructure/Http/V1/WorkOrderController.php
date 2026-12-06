@@ -49,7 +49,7 @@ final readonly class WorkOrderController
         $list = ListQuery::fromRequest(
             $request,
             WorkOrderSortField::class,
-            allowedFilters: ['status', 'customerId', 'vehicleId', 'overdue', 'owing'],
+            allowedFilters: ['status', 'customerId', 'vehicleId', 'overdue', 'owing', 'location'],
             defaultSort: [new Sort(WorkOrderSortField::ReceivedAt, descending: true)],
         );
 
@@ -64,6 +64,7 @@ final readonly class WorkOrderController
             overdueOn: isset($filters['overdue']) ? $this->overdueFilter($filters['overdue']) : null,
             owing: isset($filters['owing']) && self::owingFilter($filters['owing']),
             sorts: $list->sorts,
+            atCollaborator: isset($filters['location']) && self::locationFilter($filters['location']),
         ));
 
         return PaginatedResponse::make($page, $request, WorkOrdersJson::workOrder(...));
@@ -168,6 +169,12 @@ final readonly class WorkOrderController
     private static function owingFilter(string $value): bool
     {
         return $value === 'true' ?: throw new InvalidQueryParameter('filter[owing]', 'Usa filter[owing]=true.');
+    }
+
+    /** `collaborator`: los carros que están en el taller de un colaborador. */
+    private static function locationFilter(string $value): bool
+    {
+        return $value === 'collaborator' ?: throw new InvalidQueryParameter('filter[location]', 'Usa filter[location]=collaborator.');
     }
 
     /**

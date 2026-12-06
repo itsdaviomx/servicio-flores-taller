@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Workshop\Customers\Domain;
-
-use Workshop\Shared\Domain\InvalidValue;
+namespace Workshop\Shared\Domain;
 
 /**
  * Teléfono mexicano de 10 dígitos. Acepta cómo lo escribe la gente

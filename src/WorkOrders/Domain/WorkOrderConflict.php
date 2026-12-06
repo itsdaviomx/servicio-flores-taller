@@ -20,6 +20,15 @@ final class WorkOrderConflict extends InvalidState
         return new self(sprintf('La orden ya está %s; no se puede cambiar.', mb_strtolower($status->label())), 'WORK_ORDER_CLOSED');
     }
 
+    /** No se entrega un carro que no está: primero regresa del taller del colaborador. */
+    public static function vehicleAtCollaborator(string $collaborator): self
+    {
+        return new self(sprintf(
+            'El carro sigue con %s. Registra que regresó antes de entregarlo.',
+            $collaborator,
+        ), 'VEHICLE_AT_COLLABORATOR');
+    }
+
     /** @param  string  $status  estado de la cotización, como se muestra ("Borrador") */
     public static function quoteNotAccepted(string $status): self
     {

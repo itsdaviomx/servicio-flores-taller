@@ -8,10 +8,12 @@ use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\JoinClause;
 use Workshop\Shared\Application\Page;
 use Workshop\Shared\Application\PageRequest;
 use Workshop\Shared\Domain\Money;
 use Workshop\Shared\Infrastructure\Persistence\LikePattern;
+use Workshop\WorkOrders\Application\Queries\OffsiteView;
 use Workshop\WorkOrders\Application\Queries\StatusChangeView;
 use Workshop\WorkOrders\Application\Queries\WorkOrderItemView;
 use Workshop\WorkOrders\Application\Queries\WorkOrderQueries;
@@ -24,7 +26,9 @@ use Workshop\WorkOrders\Domain\WorkOrderStatus;
 /**
  * Adaptador de lectura. Une cotización, cliente y vehículo con JOIN sobre
  * sus tablas (sin pasar por los modelos de otros módulos) e incluye los
- * dados de baja: la orden es historial. Lo pagado sale de `payments`.
+ * dados de baja: la orden es historial. Lo pagado sale de `payments`; con
+ * quién está el carro, de `assignments` (lectura plana, sin el código de
+ * colaboradores).
  */
 final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
 {
@@ -54,6 +58,10 @@ final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
         if ($search->owing) {
             $query->where('work_orders.status', '!=', WorkOrderStatus::Cancelled->value)
                 ->where('work_orders.total', '>', $this->paidSubquery());
+        }
+
+        if ($search->atCollaborator) {
+            $query->whereNotNull('offsite.id');
         }
 
         if ($search->text !== null) {
@@ -139,6 +147,10 @@ final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
             ->leftJoin('quotes', 'quotes.id', '=', 'work_orders.quote_id')
             ->join('customers', 'customers.id', '=', 'work_orders.customer_id')
             ->join('vehicles', 'vehicles.id', '=', 'work_orders.vehicle_id')
+            ->leftJoin('assignments as offsite', function (JoinClause $join): void {
+                $join->where('offsite.id', '=', $this->offsiteSubquery(...));
+            })
+            ->leftJoin('collaborators as offsite_collaborator', 'offsite_collaborator.id', '=', 'offsite.collaborator_id')
             ->select([
                 'work_orders.*',
                 'quotes.number as quote_number',
@@ -147,8 +159,30 @@ final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
                 'vehicles.model as vehicle_model',
                 'vehicles.year as vehicle_year',
                 'vehicles.plate as vehicle_plate',
+                'offsite.id as offsite_assignment_id',
+                'offsite.collaborator_id as offsite_collaborator_id',
+                'offsite_collaborator.contact_name as offsite_contact_name',
+                'offsite_collaborator.workshop_name as offsite_workshop_name',
+                'offsite.sent_on as offsite_sent_on',
+                'offsite.expected_back_on as offsite_expected_back_on',
             ])
             ->selectSub($this->paidSubquery(), 'paid');
+    }
+
+    /**
+     * La asignación abierta que tiene el carro fuera del taller. Debería haber
+     * una a lo más; si hubiera dos, gana la más reciente y la orden no se repite.
+     */
+    private function offsiteSubquery(QueryBuilder $sub): void
+    {
+        $sub->from('assignments')
+            ->select('assignments.id')
+            ->whereColumn('assignments.work_order_id', 'work_orders.id')
+            ->where('assignments.status', 'open')
+            ->where('assignments.vehicle_location', 'collaborator')
+            ->orderByDesc('assignments.sent_on')
+            ->orderByDesc('assignments.id')
+            ->limit(1);
     }
 
     /** Lo pagado de la orden: la suma de sus pagos no cancelados. */
@@ -203,6 +237,14 @@ final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
                     amount: $item->amount,
                 ))->all())
                 : null,
+            atCollaborator: $record->offsite_assignment_id === null ? null : new OffsiteView(
+                assignmentId: $record->offsite_assignment_id,
+                collaboratorId: $record->offsite_collaborator_id ?? '',
+                contactName: $record->offsite_contact_name ?? '',
+                workshopName: $record->offsite_workshop_name,
+                sentOn: $record->offsite_sent_on ?? '',
+                expectedBackOn: $record->offsite_expected_back_on,
+            ),
         );
     }
 }
