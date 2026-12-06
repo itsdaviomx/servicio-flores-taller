@@ -188,6 +188,14 @@ flowchart LR
   `VehicleWhereabouts` (lectura plana de `assignments`): `ChangeWorkOrderStatus`
   lo consulta para no marcar entregado un carro que sigue con un maestro.
   Así ningún módulo usa el dominio del otro en las dos direcciones.
+- **El tablero de Inicio vive en Órdenes.** `GET /dashboard` cuenta
+  órdenes, así que su puerto de consulta (`DashboardQueries`) es de
+  `WorkOrders`; como el saldo y "dónde está el carro", lee `payments` y
+  `assignments` en plano, con las mismas reglas que los filtros del listado
+  (atrasada, con saldo, con un colaborador) para que cada número cuadre con
+  la lista a la que lleva. Responde solo números: las listas cortas del
+  Inicio son los listados de siempre con `perPage` chico. Los saldos se
+  suman con `Money`, no en SQL, porque SQLite los sumaría como flotantes.
 - **El IVA se desglosa al reportar, no al guardar.** Los importes se guardan
   con IVA incluido; `TaxRate` (dominio de `Shared`, tasa de `TAX_RATE`)
   separa base e IVA de cada pago en enteros, sin flotantes, y los totales

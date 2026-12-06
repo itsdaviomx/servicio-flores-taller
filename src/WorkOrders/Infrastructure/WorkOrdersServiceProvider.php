@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Workshop\WorkOrders\Application\CatalogServices;
 use Workshop\WorkOrders\Application\ConvertibleQuotes;
+use Workshop\WorkOrders\Application\Queries\DashboardQueries;
 use Workshop\WorkOrders\Application\Queries\WorkOrderQueries;
 use Workshop\WorkOrders\Application\VehicleOwners;
 use Workshop\WorkOrders\Application\VehicleWhereabouts;
@@ -15,6 +16,7 @@ use Workshop\WorkOrders\Application\WorkOrderNumbers;
 use Workshop\WorkOrders\Domain\WorkOrderRepository;
 use Workshop\WorkOrders\Infrastructure\Persistence\DatabaseVehicleWhereabouts;
 use Workshop\WorkOrders\Infrastructure\Persistence\DatabaseWorkOrderNumbers;
+use Workshop\WorkOrders\Infrastructure\Persistence\EloquentDashboardQueries;
 use Workshop\WorkOrders\Infrastructure\Persistence\EloquentWorkOrderQueries;
 use Workshop\WorkOrders\Infrastructure\Persistence\EloquentWorkOrderRepository;
 
@@ -29,6 +31,7 @@ final class WorkOrdersServiceProvider extends ServiceProvider
     public array $singletons = [
         WorkOrderRepository::class => EloquentWorkOrderRepository::class,
         WorkOrderQueries::class => EloquentWorkOrderQueries::class,
+        DashboardQueries::class => EloquentDashboardQueries::class,
         WorkOrderNumbers::class => DatabaseWorkOrderNumbers::class,
         VehicleOwners::class => ModuleVehicleOwners::class,
         CatalogServices::class => ModuleCatalogServices::class,

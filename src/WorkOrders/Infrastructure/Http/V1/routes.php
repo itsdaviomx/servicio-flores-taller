@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Workshop\Shared\Infrastructure\Http\Middleware\RequireIdempotencyKey;
 use Workshop\Shared\Infrastructure\Http\Middleware\RequireIfMatch;
+use Workshop\WorkOrders\Infrastructure\Http\V1\DashboardController;
 use Workshop\WorkOrders\Infrastructure\Http\V1\WorkOrderController;
 
 /*
@@ -33,3 +34,5 @@ Route::controller(WorkOrderController::class)->group(function (): void {
         ->middleware(RequireIdempotencyKey::class)
         ->name('api.v1.quotes.work-order');
 });
+
+Route::get('dashboard', DashboardController::class)->name('api.v1.dashboard');

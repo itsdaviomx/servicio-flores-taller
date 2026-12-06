@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Workshop\WorkOrders\Infrastructure\Http\V1;
 
 use Workshop\Shared\Infrastructure\Http\ApiJson;
+use Workshop\WorkOrders\Application\Queries\DashboardView;
+use Workshop\WorkOrders\Application\Queries\OutstandingBalance;
 use Workshop\WorkOrders\Application\Queries\StatusChangeView;
 use Workshop\WorkOrders\Application\Queries\WorkOrderItemView;
 use Workshop\WorkOrders\Application\Queries\WorkOrderView;
@@ -82,5 +84,27 @@ final class WorkOrdersJson
             'visibleToCustomer' => $change->visibleToCustomer,
             'changedAt' => ApiJson::dateTime($change->changedAt),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function dashboard(DashboardView $dashboard): array
+    {
+        return [
+            'date' => $dashboard->date,
+            'inShop' => $dashboard->inShop(),
+            'byStatus' => $dashboard->byStatus,
+            'onHold' => $dashboard->onHold,
+            'overdue' => $dashboard->overdue,
+            'dueToday' => $dashboard->dueToday,
+            'atCollaborators' => ['vehicles' => $dashboard->vehiclesOut, 'late' => $dashboard->vehiclesOutLate],
+            'receivable' => self::balance($dashboard->receivable),
+            'deliveredOwing' => self::balance($dashboard->deliveredOwing),
+        ];
+    }
+
+    /** @return array{amount: string, orders: int} */
+    private static function balance(OutstandingBalance $balance): array
+    {
+        return ['amount' => $balance->amount, 'orders' => $balance->orders];
     }
 }

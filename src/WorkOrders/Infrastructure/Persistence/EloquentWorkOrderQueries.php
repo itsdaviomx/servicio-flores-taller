@@ -57,7 +57,7 @@ final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
 
         if ($search->owing) {
             $query->where('work_orders.status', '!=', WorkOrderStatus::Cancelled->value)
-                ->where('work_orders.total', '>', $this->paidSubquery());
+                ->where('work_orders.total', '>', PaidSubquery::of($this->connection));
         }
 
         if ($search->atCollaborator) {
@@ -166,7 +166,7 @@ final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
                 'offsite.sent_on as offsite_sent_on',
                 'offsite.expected_back_on as offsite_expected_back_on',
             ])
-            ->selectSub($this->paidSubquery(), 'paid');
+            ->selectSub(PaidSubquery::of($this->connection), 'paid');
     }
 
     /**
@@ -183,15 +183,6 @@ final readonly class EloquentWorkOrderQueries implements WorkOrderQueries
             ->orderByDesc('assignments.sent_on')
             ->orderByDesc('assignments.id')
             ->limit(1);
-    }
-
-    /** Lo pagado de la orden: la suma de sus pagos no cancelados. */
-    private function paidSubquery(): QueryBuilder
-    {
-        return $this->connection->table('payments')
-            ->selectRaw('round(coalesce(sum(payments.amount), 0), 2)')
-            ->whereColumn('payments.work_order_id', 'work_orders.id')
-            ->whereNull('payments.cancelled_at');
     }
 
     private function toView(WorkOrderRecord $record, bool $withItems = false): WorkOrderView

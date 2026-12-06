@@ -708,9 +708,46 @@ para que Excel no lo ejecute.
 ### Inicio, reportes y bitácora
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/dashboard` | Carros en proceso, entregas próximas, con colaboradores, saldos pendientes |
+| `GET` | `/dashboard` | Los números del Inicio, calculados para hoy en el taller (ver abajo) |
 | `GET` | `/reports/payments?month=2026-12` | Ingresos del mes con IVA desglosado; JSON o CSV según `Accept` (ver [Pagos](#pagos)) |
 | `GET` | `/audit-logs` | Bitácora; `filter[entity]`, `filter[entityId]` |
+
+**Tablero de Inicio.** `GET /dashboard` responde solo números, con el día
+del taller (`America/Mexico_City`) en `date`; las listas del Inicio se piden
+a los listados de siempre (próximas entregas: `/work-orders` con
+`filter[status]=open&sort=promisedOn`; carros fuera: `/assignments` con
+`filter[open]=true&filter[vehicleLocation]=collaborator`; entregadas con
+saldo: `filter[status]=delivered&filter[owing]=true`).
+
+- `inShop` y `byStatus`: órdenes abiertas, en total y por etapa (vienen
+  todas las etapas abiertas, aunque estén en 0). `onHold`: de esas, las que
+  esperan refacciones o autorización.
+- `overdue` y `dueToday`: abiertas con entrega estimada antes de hoy y para
+  hoy; lo mismo que `filter[overdue]=true` cuenta como atrasadas.
+- `atCollaborators.vehicles`: carros en el taller de un colaborador (una
+  asignación abierta con `vehicleLocation=collaborator`), como
+  `filter[location]=collaborator`; `late`: de esos, los que ya debían haber
+  regresado. Un maestro que trabaja en el taller no cuenta: el carro no salió.
+- `receivable`: suma de saldos de las órdenes no canceladas que deben (las
+  de `filter[owing]=true`) y cuántas son; una orden pagada de más no
+  descuenta lo que deben las demás. `deliveredOwing`: la parte de carros ya
+  entregados.
+
+```json
+{
+  "data": {
+    "date": "2026-12-05",
+    "inShop": 7,
+    "byStatus": { "received": 2, "bodywork": 1, "prep": 0, "paint": 2, "finishing": 1, "ready": 1 },
+    "onHold": 1,
+    "overdue": 2,
+    "dueToday": 1,
+    "atCollaborators": { "vehicles": 2, "late": 1 },
+    "receivable": { "amount": "18450.00", "orders": 5 },
+    "deliveredOwing": { "amount": "1500.00", "orders": 1 }
+  }
+}
+```
 
 ### Portal del cliente
 | Método | Ruta | Descripción |
