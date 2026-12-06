@@ -8,6 +8,11 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 use Workshop\Catalog\Infrastructure\Persistence\ServiceRecord;
+use Workshop\Collaborators\Application\AssignmentInput;
+use Workshop\Collaborators\Application\AssignWork;
+use Workshop\Collaborators\Application\CancelAssignment;
+use Workshop\Collaborators\Application\FinishAssignment;
+use Workshop\Collaborators\Infrastructure\Persistence\CollaboratorRecord;
 use Workshop\Customers\Infrastructure\Persistence\CustomerRecord;
 use Workshop\Customers\Infrastructure\Persistence\VehicleRecord;
 use Workshop\Payments\Application\CancelPayment;
@@ -66,8 +71,9 @@ final class DatabaseSeeder extends Seeder
         ServiceRecord::factory()->count(2)->inactive()->create();
 
         $accepted = $this->seedQuotes(app(RegisterQuote::class), app(DecideQuote::class));
-        [$inPaint, $delivered] = $this->seedWorkOrders($accepted, app(ConvertQuoteToWorkOrder::class), app(RegisterWorkOrder::class), app(ChangeWorkOrderStatus::class));
+        [$inPaint, $delivered, $direct] = $this->seedWorkOrders($accepted, app(ConvertQuoteToWorkOrder::class), app(RegisterWorkOrder::class), app(ChangeWorkOrderStatus::class));
         $this->seedPayments($inPaint, $delivered, app(RecordPayment::class), app(CancelPayment::class), app(WorkOrderRepository::class));
+        $this->seedAssignments($inPaint, $direct, app(AssignWork::class), app(FinishAssignment::class), app(CancelAssignment::class));
     }
 
     /**
@@ -142,7 +148,7 @@ final class DatabaseSeeder extends Seeder
      * sin cotización; una ya pasó su entrega estimada.
      *
      * @param  list<QuoteId>  $accepted
-     * @return array{WorkOrderId, WorkOrderId} la que está en pintura y la entregada
+     * @return array{WorkOrderId, WorkOrderId, WorkOrderId} la que está en pintura, la entregada y la directa atrasada
      */
     private function seedWorkOrders(array $accepted, ConvertQuoteToWorkOrder $convert, RegisterWorkOrder $register, ChangeWorkOrderStatus $change): array
     {
@@ -168,6 +174,8 @@ final class DatabaseSeeder extends Seeder
             $change->handle($delivered, $step + 1, new StatusChangeInput($status));
         }
 
+        $direct = null;
+
         foreach (VehicleRecord::query()->inRandomOrder()->limit(2)->get()->values() as $index => $vehicle) {
             $id = $register->handle(new WorkOrderInput(
                 vehicleId: $vehicle->id,
@@ -175,12 +183,14 @@ final class DatabaseSeeder extends Seeder
                 items: [new WorkOrderItemInput(description: 'Pulido general', unitPrice: '1200.00')],
             ));
 
-            if ($index === 1) {
+            if ($index === 0) {
+                $direct = $id;
+            } else {
                 $change->handle($id, 1, new StatusChangeInput('bodywork'));
             }
         }
 
-        return [$inPaint, $delivered];
+        return [$inPaint, $delivered, $direct ?? throw new RuntimeException('Faltan vehículos para las órdenes directas.')];
     }
 
     /**
@@ -212,5 +222,58 @@ final class DatabaseSeeder extends Seeder
             invoiceNumber: 'A-1001',
             notes: 'Liquidación al entregar',
         )));
+    }
+
+    /**
+     * Maestros externos y sus trabajos de hoy (las órdenes llegaron hoy):
+     * el carro en pintura está en el taller del pintor (antes lo revisó el
+     * mecánico, que vino aquí); a la orden atrasada le tapiza un asiento el
+     * tapicero, en el taller, y se canceló un trabajo que el cliente hará en
+     * su agencia. Hay un maestro inactivo.
+     */
+    private function seedAssignments(WorkOrderId $inPaint, WorkOrderId $direct, AssignWork $assign, FinishAssignment $finish, CancelAssignment $cancel): void
+    {
+        $today = now(config()->string('workshop.timezone'))->startOfDay();
+        $day = fn (int $days): string => $today->copy()->addDays($days)->toDateString();
+
+        $painter = CollaboratorRecord::factory()->create(['specialty' => 'paint', 'workshop_name' => 'Pinturas del Valle']);
+        $mechanic = CollaboratorRecord::factory()->create(['specialty' => 'mechanical', 'workshop_name' => null]);
+        $upholsterer = CollaboratorRecord::factory()->create(['specialty' => 'upholstery']);
+        CollaboratorRecord::factory()->inactive()->create(['specialty' => 'glass']);
+
+        $checked = $assign->handle($inPaint, new AssignmentInput(
+            collaboratorId: $mechanic->id,
+            scope: 'Revisar la suspensión delantera',
+            vehicleLocation: 'shop',
+            sentOn: $day(0),
+            agreedCost: '600.00',
+        ));
+        $finish->handle($checked, 1, $day(0));
+
+        $assign->handle($inPaint, new AssignmentInput(
+            collaboratorId: $painter->id,
+            scope: 'Pintar cofre y salpicadera derecha',
+            vehicleLocation: 'collaborator',
+            sentOn: $day(0),
+            expectedBackOn: $day(3),
+            agreedCost: '3500.00',
+            notes: 'Se llevó el código de color',
+        ));
+
+        $assign->handle($direct, new AssignmentInput(
+            collaboratorId: $upholsterer->id,
+            scope: 'Tapizar el asiento del conductor',
+            vehicleLocation: 'shop',
+            sentOn: $day(0),
+            expectedBackOn: $day(1),
+        ));
+
+        $brakes = $assign->handle($direct, new AssignmentInput(
+            collaboratorId: $mechanic->id,
+            scope: 'Cambiar balatas',
+            vehicleLocation: 'shop',
+            sentOn: $day(0),
+        ));
+        $cancel->handle($brakes, 1, 'El cliente lo hará en su agencia');
     }
 }
