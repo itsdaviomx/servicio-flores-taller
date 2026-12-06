@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use Workshop\Customers\Domain\CustomerDetails;
-use Workshop\Customers\Domain\PhoneNumber;
 use Workshop\Shared\Domain\InvalidValue;
+use Workshop\Shared\Domain\PhoneNumber;
 
 it('recorta el nombre y trata las notas vacías como ausentes', function () {
     $details = new CustomerDetails('  Juan Pérez  ', notes: "  \n ");

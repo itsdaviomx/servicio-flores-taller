@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 use Workshop\Customers\Domain\EmailAddress;
-use Workshop\Customers\Domain\PhoneNumber;
 use Workshop\Customers\Domain\TaxId;
 use Workshop\Customers\Domain\TaxProfile;
 use Workshop\Shared\Domain\InvalidValue;
+use Workshop\Shared\Domain\PhoneNumber;
 
 describe('PhoneNumber', function () {
     it('guarda solo los 10 dígitos, como sea que se escriban', function (string $input) {
