@@ -10,6 +10,7 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states
 
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
+import { PhotosSection } from '../photos/PhotosSection';
 import { useDeleteQuote, useQuote, type Quote } from './api';
 import { CustomerResponse } from './CustomerResponse';
 import { ItemsTable } from './ItemsTable';
@@ -120,6 +121,8 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                         </dl>
                     </Section>
                 )}
+
+                <PhotosSection owner={{ type: 'quote', id: quote.id }} />
 
                 <CustomerResponse quote={quote} onReload={onReload} />
 
