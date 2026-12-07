@@ -77,8 +77,8 @@ debe duplicarse:
   devuelve la respuesta original durante 24 h y la marca
   `Idempotent-Replayed: true`; con otra petición →
   `422 IDEMPOTENCY_KEY_REUSED`. Sin la cabecera, o si no es UUID → `400`.
-- Las claves son **de cada usuario** (o sesión del portal): la misma clave
-  de otra persona es otra petición.
+- Las claves son **de cada usuario** (en el portal, de cada link): la misma
+  clave de otra persona es otra petición.
 - Solo se guardan las respuestas **exitosas**: después de un `412`, `409` o
   `422` se puede corregir y reintentar con la misma clave.
 - La repetición se reconoce **antes** de comprobar la versión: si la
@@ -135,15 +135,17 @@ campo:
 | `400` | `MALFORMED_REQUEST` | JSON ilegible |
 | `400` | `IDEMPOTENCY_KEY_REQUIRED` | Falta `Idempotency-Key` donde se exige, o no es UUID |
 | `401` | `UNAUTHENTICATED` | Sin sesión o sesión vencida |
-| `403` | `FORBIDDEN` | Autenticado, pero sin permiso (ej. portal fuera de su trabajo) |
+| `401` | `PORTAL_LINK_INVALID` | Portal: token desconocido, link revocado o vencido, o sin sesión del portal |
+| `403` | `FORBIDDEN` | Autenticado, pero sin permiso |
 | `404` | `NOT_FOUND` | La ruta no existe (incluye un ID que no es UUID) |
-| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, `QUOTE_NOT_FOUND`, `WORK_ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND`, `COLLABORATOR_NOT_FOUND`, `ASSIGNMENT_NOT_FOUND` | El recurso no existe o fue dado de baja |
+| `404` | `CUSTOMER_NOT_FOUND`, `VEHICLE_NOT_FOUND`, `SERVICE_NOT_FOUND`, `QUOTE_NOT_FOUND`, `WORK_ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND`, `COLLABORATOR_NOT_FOUND`, `ASSIGNMENT_NOT_FOUND`, `PHOTO_NOT_FOUND`, `PORTAL_LINK_NOT_FOUND` | El recurso no existe o fue dado de baja |
 | `405` | `METHOD_NOT_ALLOWED` | Con cabecera `Allow` |
 | `406` | `NOT_ACCEPTABLE` | El reporte de pagos se pidió en un formato que no es JSON ni CSV |
 | `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED`, `QUOTE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
 | `409` | `QUOTE_ALREADY_EXISTS` | `PUT` de alta repetido con otro contenido |
 | `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; dar de baja una que no es borrador |
-| `409` | `QUOTE_ALREADY_DECIDED`, `QUOTE_WITHOUT_ITEMS` | Decidir una cotización ya aceptada o rechazada; aceptar una sin partidas |
+| `409` | `QUOTE_ALREADY_DECIDED`, `QUOTE_WITHOUT_ITEMS` | Decidir una cotización ya aceptada o rechazada; aceptar una sin partidas o mandársela al cliente |
+| `409` | `PORTAL_JOB_CLOSED`, `PORTAL_WITHOUT_QUOTE` | Generar un link de un trabajo cerrado hace más de 30 días; decidir desde el portal una orden sin cotización |
 | `409` | `QUOTE_NOT_ACCEPTED`, `QUOTE_ALREADY_CONVERTED`, `VEHICLE_DELETED` | Convertir en orden una cotización que no está aceptada, que ya se convirtió o cuyo vehículo se dio de baja |
 | `409` | `WORK_ORDER_CLOSED` | Cambiar una orden entregada o cancelada, o mandarle trabajo a un colaborador |
 | `409` | `VEHICLE_AT_COLLABORATOR` | Entregar una orden cuyo carro sigue en el taller de un colaborador |
@@ -173,7 +175,7 @@ campo:
   `Referrer-Policy: no-referrer` y `X-Robots-Tag: noindex` en todo el
   subdominio.
 - `X-RateLimit-Limit` / `X-RateLimit-Remaining` en endpoints con límite
-  (login y, después, el portal); `Retry-After` en el `429`.
+  (login y portal); `Retry-After` en el `429`.
 
 ### Negociación de contenido
 
@@ -186,7 +188,7 @@ avisa con `Vary: Accept`. Otro `Accept` → `406 NOT_ACCEPTABLE`.
 | Quién | Cómo |
 |---|---|
 | App interna | Sanctum SPA: `GET /sanctum/csrf-cookie`, luego `POST /api/v1/session` con `email` y `password`. Cookie `HttpOnly` + `X-XSRF-TOKEN`. Sanctum solo usa la sesión si la petición trae `Origin` o `Referer`; como las páginas son `no-referrer`, el cliente pide cada llamada con `referrerPolicy: 'origin'` (un GET al mismo origen no lleva `Origin`). Credenciales incorrectas → `422` con el error en `email` y el mismo mensaje para correo o contraseña (no revela cuál falló). |
-| Cliente (portal) | `GET /p/{token}` (ruta web) valida el link y crea una sesión de portal acotada a ese trabajo. Los endpoints `/api/v1/portal/*` solo ven ese trabajo. |
+| Cliente (portal) | El link es `/portal#{token}`: el token va en el fragmento, que el navegador nunca manda al servidor (no queda en logs, en la sesión ni en la vista previa de WhatsApp). La página lo lee, lo quita de la barra y del historial, y lo cambia por una sesión con `POST /api/v1/portal/session`. La sesión guarda solo el ID del link y se revalida en cada petición. Los endpoints `/api/v1/portal/*` solo ven ese trabajo. Ver [Portal del cliente](#portal-del-cliente). |
 
 ## Endpoints
 
@@ -282,8 +284,10 @@ decimal con IVA, `"1250.00"`, o `null`; de 0 a 99999999.99), `sortOrder`
 | `DELETE` | `/quotes/{id}` | Baja lógica, solo de borradores (`If-Match`); si no → `409 QUOTE_NOT_DRAFT` |
 | `POST` | `/quotes/{id}/decisions` | Respuesta del cliente en persona: `{"decision": "accepted"}` o `{"decision": "rejected", "reason": "…"}`. Exige `If-Match` (la versión que el cliente vio) e `Idempotency-Key`; `200` con la cotización y su `ETag` |
 | `POST` | `/quotes/{id}/work-order` | Convierte una cotización aceptada en orden (`Idempotency-Key`); ver [Órdenes de trabajo](#órdenes-de-trabajo) |
-| `POST` | `/quotes/{id}/links` | *(siguiente paso)* Genera link del portal; marca la cotización como enviada. El token solo viene en esta respuesta |
-| `DELETE` | `/portal-links/{id}` | *(siguiente paso)* Revoca un link |
+| `GET` | `/quotes/{id}/links` | Links del portal de la cotización y de su orden, paginado; `sort=createdAt` o `-createdAt` (defecto) |
+| `POST` | `/quotes/{id}/links` | Genera un link del portal (cuerpo `{}`); un borrador queda enviado. Ver [Portal del cliente](#portal-del-cliente) |
+| `GET` | `/portal-links/{id}` | Un link (sin token) |
+| `DELETE` | `/portal-links/{id}` | Revoca el link; revocarlo otra vez no cambia la fecha. `204` |
 
 Campos de escritura (todos texto o `null`):
 
@@ -313,8 +317,8 @@ cotización creada offline no tiene folio hasta que llega al servidor.
 
 **Estados.** `draft` → `sent` → `accepted` | `rejected` | `expired`. Solo
 `draft` y `sent` admiten cambios (si no → `409 QUOTE_LOCKED`); solo `draft`
-se da de baja. Por ahora toda cotización nace en `draft`: enviar llega con
-el portal.
+se da de baja. Toda cotización nace en `draft` y pasa a `sent` (con
+`sentAt`) al generar su primer link del portal.
 
 **Decisiones.** Una cotización en `draft` o `sent` se acepta o se rechaza
 (`decision`: `accepted` o `rejected`; `reason`, hasta 255, solo al rechazar:
@@ -323,8 +327,8 @@ con `accepted` → `422`). Es definitivo: decidir otra vez →
 (`409 QUOTE_LOCKED`) ni se da de baja (`409 QUOTE_NOT_DRAFT`). Una vencida →
 `409 QUOTE_LOCKED`; aceptar una sin partidas →
 `409 QUOTE_WITHOUT_ITEMS`. Se guarda como evidencia la versión que se
-decidió, el canal (`in_person`, después `portal`) y la fecha; la cotización
-toma el estado y `decidedAt`.
+decidió, el canal (`in_person` o `portal`; desde el portal, también IP y
+navegador) y la fecha; la cotización toma el estado y `decidedAt`.
 
 **Versión.** Cada cambio guardado sube `version`; `GET`, `POST`, `PUT`,
 `PATCH`, `PUT /items` y las decisiones responden `ETag: "v{version}"`.
@@ -408,7 +412,8 @@ Fechas con hora en UTC (ISO 8601); las fechas sin hora (`issuedOn`,
 | `PUT` | `/work-orders/{id}/items` | Cuerpo `{"items": [...]}`: reemplaza las partidas y recalcula (`If-Match`) |
 | `GET` | `/work-orders/{id}/status-changes` | Historial de etapas, paginado; `sort=changedAt` del primero al último (defecto `-changedAt`) |
 | `POST` | `/work-orders/{id}/status-changes` | Nueva etapa o espera (`If-Match`); `200` con la orden |
-| `POST` | `/work-orders/{id}/links` | *(siguiente paso)* Link del portal para una orden sin cotización |
+| `GET` | `/work-orders/{id}/links` | Links del portal de la orden y de su cotización, paginado |
+| `POST` | `/work-orders/{id}/links` | Genera un link del portal (cuerpo `{}`); sirve también para una orden sin cotización |
 
 Campos de escritura:
 
@@ -807,11 +812,93 @@ saldo: `filter[status]=delivered&filter[owing]=true`).
 ```
 
 ### Portal del cliente
+
+**Links (app interna).** Se generan desde la cotización o la orden (rutas
+arriba) y responden:
+
+```json
+{
+  "data": {
+    "id": "0193a6f7-…",
+    "quoteId": "0193a6f7-…",
+    "workOrderId": null,
+    "active": true,
+    "createdAt": "2026-12-05T16:30:00+00:00",
+    "lastUsedAt": null,
+    "revokedAt": null,
+    "expiresAt": null,
+    "url": "https://taller.servicioflores.com/portal#Xq3…"
+  }
+}
+```
+
+- `url` (con el token) sale **solo** en el `201` del alta: en la base queda
+  el SHA-256 del token y nadie lo vuelve a ver, ni el taller. Si se pierde,
+  se revoca y se genera otro.
+- El alta **no lleva `Idempotency-Key`**, a propósito: la respuesta con el
+  token no se guarda en ningún lado. Un reintento crea otro link, que se
+  puede revocar.
+- Un link de cotización muestra la orden en cuanto se convierte; uno de
+  orden muestra la cotización de la que salió. Por eso las dos listas traen
+  los links de ambos.
+- `expiresAt` es `null` mientras el trabajo sigue abierto. Vence 30 días
+  después de cerrarse: orden entregada o cancelada, o cotización rechazada o
+  vencida. Un trabajo cerrado hace más de 30 días ya no admite links
+  (`409 PORTAL_JOB_CLOSED`); una cotización sin partidas tampoco
+  (`409 QUOTE_WITHOUT_ITEMS`).
+
+**Lado del cliente.** Sin login: la sesión del portal sale del link.
+
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/portal/job` | Vehículo, etapa pública, fechas, cotización, historial visible |
-| `GET` | `/portal/photos/{id}/file` | Solo fotos marcadas como visibles |
-| `POST` | `/portal/quote/decisions` | Aceptar o rechazar (`If-Match` + `Idempotency-Key`; límite 10/h) |
+| `POST` | `/portal/session` | `{"token": "…"}` → `204` y sesión del portal acotada a ese trabajo (cambia el ID de sesión). Límite 20/min por IP |
+| `GET` | `/portal/job` | El trabajo del link; `ETag` de la cotización, si hay |
+| `GET` | `/portal/photos/{id}/file` | JPEG de una foto marcada como visible (`size=thumbnail` para la miniatura). Cualquier otra → `404`, igual que si no existiera |
+| `POST` | `/portal/quote/decisions` | `{"decision": "accepted"}` o `{"decision": "rejected", "reason": "…"}` con `If-Match` (la versión que vio) e `Idempotency-Key`; `200` con el trabajo. Límite 10/h por link. Orden sin cotización → `409 PORTAL_WITHOUT_QUOTE` |
+
+- Token desconocido, link revocado o vencido, o petición sin sesión del
+  portal → `401 PORTAL_LINK_INVALID` ("Este link ya no sirve"). La sesión
+  se revalida en cada petición: revocar corta el acceso de inmediato.
+- La decisión guarda fecha, IP y navegador (`quote_decisions`) con canal
+  `portal`. El aviso por correo al taller queda pendiente (falta SMTP).
+
+```json
+{
+  "data": {
+    "workshop": { "name": "Hojalatería Ejemplo", "phone": "5551230101" },
+    "customerName": "Juan Pérez",
+    "vehicle": { "make": "Nissan", "model": "Versa", "year": 2019, "color": "Gris", "plate": "TNM1234" },
+    "quote": {
+      "number": "COT-2026-0001",
+      "status": "sent",
+      "issuedOn": "2026-12-05",
+      "validUntil": null,
+      "items": [{ "description": "Reparación de cofre", "quantity": "1.00", "unitPrice": "3500.00", "amount": "3500.00" }],
+      "subtotal": "3500.00",
+      "discount": "0.00",
+      "total": "3500.00",
+      "notes": null,
+      "version": 2,
+      "decision": null,
+      "decidedAt": null
+    },
+    "workOrder": null,
+    "photos": [],
+    "expiresAt": null
+  }
+}
+```
+
+- `workOrder` trae `number`, `status`, `holdReason`, `receivedAt`,
+  `promisedOn`, `deliveredAt`, las partidas, totales, `paid` y `balance`
+  (pagos no cancelados) y `history`: cada cambio de etapa con `status`,
+  `holdReason`, `at` y la `note` solo si el taller la marcó para el cliente.
+- `photos`: `id`, `kind`, `width`, `height`, `takenAt` de las visibles.
+- `workshop` sale de `WORKSHOP_NAME` y `WORKSHOP_PHONE` (10 dígitos; si no,
+  `null` y el portal no muestra los botones de contacto).
+- **No sale:** notas internas, colaboradores y lo acordado con ellos, datos
+  de recepción (kilometraje, gasolina, daños, objetos), pagos cancelados,
+  notas de etapa no marcadas, fotos no visibles.
 
 ### Salud
 | Método | Ruta | Descripción |

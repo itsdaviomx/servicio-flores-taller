@@ -3,17 +3,19 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { isApiError } from '@/shared/api/client';
 import { formatCalendarDate } from '@/shared/format';
-import { Button, LinkButton } from '@/shared/ui/Button';
+import { Button } from '@/shared/ui/Button';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { ItemsTable } from '@/shared/ui/ItemsTable';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
 import { PhotosSection } from '../photos/PhotosSection';
+import { PortalLinksSection } from '../portal/PortalLinksSection';
 import { useDeleteQuote, useQuote, type Quote } from './api';
 import { CustomerResponse } from './CustomerResponse';
-import { ItemsTable } from './ItemsTable';
 import { allowsChanges, QuoteStatusBadge, quoteListPath, quoteVehicleTitle, Section } from './parts';
 
 export function QuoteDetailPage() {
@@ -124,6 +126,15 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
 
                 <PhotosSection owner={{ type: 'quote', id: quote.id }} />
 
+                <PortalLinksSection
+                    owner={{ type: 'quote', id: quote.id }}
+                    customerId={quote.customerId}
+                    number={quote.number}
+                    vehicle={quoteVehicleTitle(quote)}
+                    blockedReason={portalBlockedReason(quote, items.length)}
+                    sendsDraft={quote.status === 'draft'}
+                />
+
                 <CustomerResponse quote={quote} onReload={onReload} />
 
                 {quote.status === 'draft' && (
@@ -168,6 +179,15 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
             </ConfirmDialog>
         </>
     );
+}
+
+/** Por qué no se le puede mandar el link al cliente; null si se puede. */
+function portalBlockedReason(quote: Quote, items: number): string | null {
+    if (quote.status === 'rejected' || quote.status === 'expired') {
+        return 'Ya no está abierta: si el cliente todavía la quiere, haz una cotización nueva.';
+    }
+
+    return items === 0 ? 'Agrega partidas para poder mandarle la cotización.' : null;
 }
 
 /** Lo que sigue tras aceptarla: recibir el carro, o la orden que ya se abrió. */

@@ -4,8 +4,9 @@ import { useNavigate, useParams } from 'react-router';
 import { isApiError } from '@/shared/api/client';
 import { formatMoney, plural } from '@/shared/format';
 import { uuidv7 } from '@/shared/uuid';
-import { Button, LinkButton } from '@/shared/ui/Button';
+import { Button } from '@/shared/ui/Button';
 import { fieldErrorsOf, focusFirstInvalid, FormErrorSummary, useFormValues } from '@/shared/ui/forms';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 

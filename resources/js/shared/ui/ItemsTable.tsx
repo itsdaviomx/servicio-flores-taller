@@ -1,10 +1,15 @@
-import { formatMoney } from '@/shared/format';
+import { formatMoney, formatQuantity } from '@/shared/format';
 
-import type { QuoteItem } from './api';
-import { formatQuantity } from './parts';
+/** Una partida como la manda la API (cotización u orden). */
+export interface Item {
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    amount: string;
+}
 
 interface ItemsTableProps {
-    items: QuoteItem[];
+    items: readonly Item[];
     subtotal: string;
     discount: string;
     total: string;

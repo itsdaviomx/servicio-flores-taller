@@ -5,9 +5,10 @@ import { isApiError } from '@/shared/api/client';
 import { formatMoney } from '@/shared/format';
 import { centsToDecimal } from '@/shared/money';
 import { uuidv7 } from '@/shared/uuid';
-import { Button, LinkButton } from '@/shared/ui/Button';
+import { Button } from '@/shared/ui/Button';
 import { TextAreaField, TextField } from '@/shared/ui/fields';
 import { fieldErrorsOf, focusFirstInvalid, FormErrorSummary, useFormValues } from '@/shared/ui/forms';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 

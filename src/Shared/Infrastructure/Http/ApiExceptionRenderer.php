@@ -85,6 +85,7 @@ final class ApiExceptionRenderer
             $error instanceof InvalidState => $this->fromDomain($error, 409, 'La operación no aplica en el estado actual'),
             $error instanceof InvalidValue => $this->fromDomain($error, 422, 'La petición tiene datos inválidos'),
             $error instanceof DomainError => $this->fromDomain($error, 422, 'La operación no cumple las reglas del negocio'),
+            $error instanceof AccessFailure => new ProblemDetails(401, $error->errorCode, $error->title, $error->getMessage()),
             $error instanceof AuthenticationException => new ProblemDetails(
                 401,
                 'UNAUTHENTICATED',

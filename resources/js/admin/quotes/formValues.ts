@@ -1,8 +1,7 @@
-import { moneyInput, todayIso } from '@/shared/format';
+import { formatQuantity, moneyInput, todayIso } from '@/shared/format';
 import { lineAmount, parseMoney, parseQuantity } from '@/shared/money';
 
 import type { Quote, QuoteItemFields, QuoteTermFields } from './api';
-import { formatQuantity } from './parts';
 
 /**
  * Conversión entre la API y el formulario de cotización. En pantalla todo es

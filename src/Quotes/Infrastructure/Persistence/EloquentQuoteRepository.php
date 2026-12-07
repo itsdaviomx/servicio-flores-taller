@@ -51,11 +51,13 @@ final readonly class EloquentQuoteRepository implements QuoteRepository
             $id = $quote->id()->toString();
 
             $decision = $quote->newDecision();
+            $sentAt = $quote->sentNow();
 
             if (QuoteRecord::withTrashed()->whereKey($id)->exists()) {
                 $this->updateVersioned($quote, [
                     ...$this->columns($quote),
                     ...($decision === null ? [] : ['decided_at' => self::utc($decision->decidedAt)]),
+                    ...($sentAt === null ? [] : ['sent_at' => self::utc($sentAt)]),
                 ]);
                 QuoteItemRecord::query()->where('quote_id', $id)->delete();
             } else {
@@ -87,6 +89,8 @@ final readonly class EloquentQuoteRepository implements QuoteRepository
                     'decision' => $decision->outcome->value,
                     'channel' => $decision->channel->value,
                     'reason' => $decision->reason,
+                    'ip' => $decision->evidence?->ip,
+                    'user_agent' => $decision->evidence?->userAgent,
                     'decided_at' => self::utc($decision->decidedAt),
                 ]);
             }

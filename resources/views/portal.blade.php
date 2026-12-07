@@ -9,7 +9,7 @@
         @viteReactRefresh
         @vite('resources/js/portal/main.tsx')
     </head>
-    <body>
+    <body class="bg-slate-50 text-slate-900">
         <div id="app"></div>
     </body>
 </html>

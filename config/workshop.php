@@ -6,6 +6,12 @@ declare(strict_types=1);
  * Configuración propia del taller.
  */
 return [
+    // Cómo se presenta el taller en el portal del cliente, y el teléfono
+    // (10 dígitos) para llamar o escribir por WhatsApp. Sin teléfono, el
+    // portal no muestra cómo contactar.
+    'name' => env('WORKSHOP_NAME', env('APP_NAME', 'Taller')),
+    'phone' => env('WORKSHOP_PHONE'),
+
     // Zona horaria del taller: define "hoy" (fecha de una cotización, folio
     // del año). La aplicación y la base trabajan en UTC.
     'timezone' => env('WORKSHOP_TIMEZONE', 'America/Mexico_City'),

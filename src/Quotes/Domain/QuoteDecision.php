@@ -21,6 +21,8 @@ final readonly class QuoteDecision
         public ?string $reason,
         public int $quoteVersion,
         public DateTimeImmutable $decidedAt,
+        /** IP y navegador, cuando decidió en el portal. */
+        public ?DecisionEvidence $evidence = null,
     ) {
         if ($outcome === DecisionOutcome::Accepted && $reason !== null) {
             throw InvalidValue::because('El motivo solo se indica al rechazar.');

@@ -7,6 +7,7 @@ use Workshop\Catalog\Domain\ServiceId;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\VehicleId;
 use Workshop\Quotes\Domain\DecisionChannel;
+use Workshop\Quotes\Domain\DecisionEvidence;
 use Workshop\Quotes\Domain\DecisionOutcome;
 use Workshop\Quotes\Domain\Quote;
 use Workshop\Quotes\Domain\QuoteConflict;
@@ -262,5 +263,40 @@ describe('decisión del cliente', function () {
         expect(DecisionOutcome::fromInput(' rejected '))->toBe(DecisionOutcome::Rejected)
             ->and(fn () => DecisionOutcome::fromInput(null))->toThrow(InvalidValue::class, 'Falta la decisión: usa accepted o rejected.')
             ->and(fn () => DecisionOutcome::fromInput('aceptada'))->toThrow(InvalidValue::class, 'Usa accepted o rejected.');
+    });
+});
+
+describe('envío al cliente', function () {
+    beforeEach(fn () => $this->at = new DateTimeImmutable('2026-12-05 10:30:00'));
+
+    it('un borrador pasa a enviada y anota cuándo', function () {
+        $quote = quoteIn(QuoteStatus::Draft, [item('100')]);
+
+        expect($quote->send($this->at))->toBeTrue()
+            ->and($quote->status())->toBe(QuoteStatus::Sent)
+            ->and($quote->sentNow())->toBe($this->at);
+    });
+
+    it('en cualquier otro estado no cambia nada', function (QuoteStatus $status) {
+        $quote = quoteIn($status, [item('100')]);
+
+        expect($quote->send($this->at))->toBeFalse()
+            ->and($quote->status())->toBe($status)
+            ->and($quote->sentNow())->toBeNull();
+    })->with([QuoteStatus::Sent, QuoteStatus::Accepted, QuoteStatus::Rejected, QuoteStatus::Expired]);
+
+    it('no manda un borrador vacío', function () {
+        expect(fn () => quoteIn(QuoteStatus::Draft)->send($this->at))
+            ->toThrow(QuoteConflict::class, 'Agrega al menos una partida antes de mandarle la cotización al cliente.');
+    });
+
+    it('la decisión desde el portal guarda la IP y el navegador, recortados a sus columnas', function () {
+        $quote = quoteIn(QuoteStatus::Sent, [item('100')]);
+        $evidence = new DecisionEvidence(' 203.0.113.7 ', str_repeat('M', 300));
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::Portal, null, $this->at, $evidence);
+
+        expect($quote->newDecision()?->evidence?->ip)->toBe('203.0.113.7')
+            ->and(mb_strlen((string) $quote->newDecision()?->evidence?->userAgent))->toBe(255)
+            ->and((new DecisionEvidence('', null))->ip)->toBeNull();
     });
 });

@@ -294,13 +294,20 @@ borra por accidente.
 |---|---|---|
 | id | uuid PK | |
 | token_hash | char(64) unique | SHA-256 del token; el token nunca se guarda |
-| quote_id, work_order_id | uuid FK null | al menos uno |
-| expires_at | datetime null | 30 días después de entregar |
-| revoked_at | datetime null | |
-| last_used_at | datetime null | |
+| quote_id, work_order_id | uuid FK null | exactamente uno (lo garantiza el dominio) |
 | created_at | datetime | |
+| last_used_at | datetime null | última vez que se abrió |
+| revoked_at | datetime null | |
 
-Si la cotización se convierte en orden, el mismo link muestra la orden.
+Índices: `(quote_id, created_at)` y `(work_order_id, created_at)`.
+
+No hay `expires_at`: el vencimiento se **calcula** (30 días después de que
+el trabajo se cerró: orden entregada o cancelada, cotización rechazada o
+vencida). Guardarlo obligaría a que la orden y la cotización actualizaran
+los links al cerrarse; calculado, nunca se desfasa.
+
+Si la cotización se convierte en orden, el mismo link muestra la orden; uno
+de la orden muestra la cotización de la que salió.
 
 ### `audit_logs`
 | Columna | Tipo | Notas |
@@ -317,7 +324,7 @@ Si la cotización se convierte en orden, el mismo link muestra la orden.
 ### `idempotency_keys`
 | Columna | Tipo | Notas |
 |---|---|---|
-| scope | varchar(60) | `user:{id}`, después la sesión del portal |
+| scope | varchar(60) | `user:{id}`; en el portal, `portal:{link_id}` |
 | idempotency_key | char(36) | UUID del cliente (`key` es palabra reservada en MySQL) |
 | method, path | varchar(10), varchar(255) | |
 | request_hash | char(64) | SHA-256 de método, ruta y cuerpo (campos ordenados) |
@@ -356,6 +363,7 @@ Más las tablas estándar de Laravel: `users`, `sessions`, `cache`, `jobs`.
 | `delivered` | Entregado |
 | `hold_reason = parts` | Esperando material |
 | `hold_reason = authorization` | Esperando tu autorización |
+| `cancelled` | Orden cancelada |
 
 Una asignación a un colaborador **no se muestra**: el cliente ve la etapa.
 
