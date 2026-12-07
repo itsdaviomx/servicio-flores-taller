@@ -166,6 +166,39 @@ describe('POST /quotes/{id}/decisions', function () {
             ->assertJsonPath('code', 'QUOTE_WITHOUT_ITEMS');
     });
 
+    it('pasada la vigencia responde 409 QUOTE_LOCKED y no decide', function () {
+        $this->json('PATCH', '/api/v1/quotes/'.Ids::QUOTE, ['issuedOn' => '2026-12-01', 'validUntil' => '2026-12-04'], [
+            'CONTENT_TYPE' => 'application/merge-patch+json',
+            'If-Match' => '"v1"',
+        ])->assertOk();
+
+        decide(['decision' => 'accepted'], version: 2)
+            ->assertConflict()
+            ->assertJsonPath('code', 'QUOTE_LOCKED')
+            ->assertJsonPath('detail', 'La cotización venció el 04/12/2026; ya no se puede aceptar ni rechazar.');
+        decide(['decision' => 'rejected'], version: 2, key: OTHER_DECISION_KEY)
+            ->assertConflict()
+            ->assertJsonPath('code', 'QUOTE_LOCKED');
+
+        expect(QuoteDecisionRecord::query()->count())->toBe(0)
+            ->and(QuoteRecord::query()->sole()->status)->toBe('draft');
+    });
+
+    it('la vigencia se cuenta con el calendario del taller, no con el del servidor', function () {
+        $this->json('PATCH', '/api/v1/quotes/'.Ids::QUOTE, ['validUntil' => '2026-12-05'], [
+            'CONTENT_TYPE' => 'application/merge-patch+json',
+            'If-Match' => '"v1"',
+        ])->assertOk();
+
+        // 00:00 del 6 en el taller: ya venció.
+        $this->travelTo('2026-12-06 06:00:00');
+        decide(['decision' => 'accepted'], version: 2)->assertConflict()->assertJsonPath('code', 'QUOTE_LOCKED');
+
+        // 23:59 del 5 en el taller, aunque en UTC ya sea el 6: todavía vale.
+        $this->travelTo('2026-12-06 05:59:00');
+        decide(['decision' => 'accepted'], version: 2)->assertOk()->assertJsonPath('data.status', 'accepted');
+    });
+
     it('después de decidir ya no se cambia ni se da de baja', function () {
         decide(['decision' => 'accepted'])->assertOk();
 

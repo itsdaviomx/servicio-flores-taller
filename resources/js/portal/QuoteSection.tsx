@@ -8,24 +8,28 @@ import { TextAreaField } from '@/shared/ui/fields';
 import { ItemsTable } from '@/shared/ui/ItemsTable';
 import { Banner } from '@/shared/ui/states';
 import { uuidv7 } from '@/shared/uuid';
+import { isPastValidity } from '@/shared/validity';
 
 import { useDecideQuote, useReloadJob, type DecisionOutcome, type PortalQuote } from './api';
 import { Badge, Card, Fact } from './parts';
 
 /**
- * La cotización y, mientras está enviada y sin orden, aceptar o rechazar.
- * Se decide sobre la versión que se ve: si el taller la cambió, el servidor
- * responde 412 y se pide revisar la nueva.
+ * La cotización y, mientras está enviada, vigente y sin orden, aceptar o
+ * rechazar. Se decide sobre la versión que se ve: si el taller la cambió,
+ * el servidor responde 412 y se pide revisar la nueva.
  */
 export function QuoteSection({ quote, canDecide, embedded = false }: { quote: PortalQuote; canDecide: boolean; embedded?: boolean }) {
+    // Pasada la vigencia sigue como enviada: nada la marca al pasar la fecha.
+    const expired = quote.status === 'expired' || (quote.status === 'sent' && isPastValidity(quote.validUntil));
+
     return (
         // Dentro del desplegable, el título ya está en el resumen.
         <Card title={embedded ? undefined : `Cotización ${quote.number}`} flat={embedded}>
-            <QuoteState quote={quote} />
+            <QuoteState quote={quote} expired={expired} />
 
             <dl className="mb-4">
                 <Fact label="Fecha">{formatCalendarDate(quote.issuedOn)}</Fact>
-                {quote.validUntil !== null && quote.status === 'sent' && (
+                {quote.validUntil !== null && quote.status === 'sent' && !expired && (
                     <Fact label="Válida hasta">{formatCalendarDate(quote.validUntil)}</Fact>
                 )}
             </dl>
@@ -39,12 +43,23 @@ export function QuoteSection({ quote, canDecide, embedded = false }: { quote: Po
                 </div>
             )}
 
-            {canDecide && quote.status === 'sent' && <Decision quote={quote} />}
+            {canDecide && quote.status === 'sent' && !expired && <Decision quote={quote} />}
         </Card>
     );
 }
 
-function QuoteState({ quote }: { quote: PortalQuote }) {
+function QuoteState({ quote, expired }: { quote: PortalQuote; expired: boolean }) {
+    if (expired) {
+        return (
+            <p className="mb-4 rounded-lg bg-amber-50 p-3 text-amber-900">
+                {quote.validUntil === null
+                    ? 'Esta cotización ya venció.'
+                    : `Esta cotización venció el ${formatCalendarDate(quote.validUntil)}.`}{' '}
+                Si todavía te interesa, avísale al taller.
+            </p>
+        );
+    }
+
     switch (quote.status) {
         case 'accepted':
             return (
@@ -62,12 +77,6 @@ function QuoteState({ quote }: { quote: PortalQuote }) {
                     {quote.decidedAt !== null && (
                         <span className="ml-2 text-slate-600">{formatDateTime(quote.decidedAt)}</span>
                     )}
-                </p>
-            );
-        case 'expired':
-            return (
-                <p className="mb-4 rounded-lg bg-amber-50 p-3 text-amber-900">
-                    Esta cotización ya venció. Si todavía te interesa, pídele una nueva al taller.
                 </p>
             );
         default:

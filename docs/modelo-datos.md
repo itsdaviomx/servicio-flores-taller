@@ -77,7 +77,9 @@ erDiagram
 | timestamps, deleted_at | | |
 
 Índices: `plate`, `vin`. Dar de baja un cliente da de baja sus vehículos en
-la misma transacción.
+la misma transacción. No se da de baja si tiene órdenes abiertas, a su nombre
+o de alguno de sus vehículos: dejaría un carro del taller sin dueño. Clientes
+pregunta a Órdenes por un puerto (`OpenWorkOrders`), no por su tabla.
 
 ### `services` (catálogo)
 | Columna | Tipo | Notas |
@@ -101,7 +103,7 @@ y las partidas (que sí se crean offline) siempre referencian UUIDs.
 | customer_id, vehicle_id | uuid FK restrict | cliente copiado del dueño del vehículo al cotizar |
 | status | varchar(20), índice | `draft`, `sent`, `accepted`, `rejected`, `expired` (enum de PHP) |
 | issued_on | date | |
-| valid_until | date null | |
+| valid_until | date null | vale todo ese día; después ya no se acepta ni se rechaza (se compara con la fecha del taller al decidir; el estado no cambia solo) |
 | subtotal, discount, total | decimal(10,2) | con IVA; descuento en monto; calculados por el backend |
 | notes | text null | visibles al cliente |
 | internal_notes | text null | nunca en el portal |

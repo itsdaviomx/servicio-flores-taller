@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Workshop\Catalog\Domain\ServiceId;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\VehicleId;
+use Workshop\Shared\Domain\CalendarDate;
 use Workshop\Shared\Domain\InvalidValue;
 use Workshop\Shared\Domain\VersionConflict;
 
@@ -122,16 +123,18 @@ final class Quote
 
     /**
      * El cliente acepta o rechaza la versión leída (la que vio). Es
-     * definitivo: después la cotización ya no cambia.
+     * definitivo: después la cotización ya no cambia. `$today` es la fecha
+     * del taller, para la vigencia.
      */
     public function decide(
         DecisionOutcome $outcome,
         DecisionChannel $channel,
         ?string $reason,
         DateTimeImmutable $at,
+        CalendarDate $today,
         ?DecisionEvidence $evidence = null,
     ): void {
-        $this->ensureDecidable();
+        $this->ensureDecidable($today);
 
         if ($outcome === DecisionOutcome::Accepted && $this->items === []) {
             throw QuoteConflict::withoutItems();
@@ -168,7 +171,12 @@ final class Quote
         return $this->sentNow;
     }
 
-    public function ensureDecidable(): void
+    /**
+     * Abierta y dentro de su vigencia. Nada marca la cotización como vencida
+     * al pasar la fecha: se compara aquí, con la fecha del taller. Sigue
+     * admitiendo cambios, así que el taller puede extender la vigencia.
+     */
+    public function ensureDecidable(CalendarDate $today): void
     {
         if ($this->status->isDecided()) {
             throw QuoteConflict::alreadyDecided($this->status);
@@ -176,6 +184,13 @@ final class Quote
 
         if (! $this->status->allowsDecision()) {
             throw QuoteConflict::locked($this->status);
+        }
+
+        // Vale hasta el día de su vigencia, inclusive; sin vigencia, no vence.
+        $validUntil = $this->terms->validUntil;
+
+        if ($validUntil !== null && $validUntil->isBefore($today)) {
+            throw QuoteConflict::expired($validUntil);
         }
     }
 

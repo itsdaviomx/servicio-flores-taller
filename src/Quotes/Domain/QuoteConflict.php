@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Workshop\Quotes\Domain;
 
+use Workshop\Shared\Domain\CalendarDate;
 use Workshop\Shared\Domain\InvalidState;
 
 /** La operación no aplica a la cotización en su estado actual. HTTP 409. */
@@ -32,6 +33,15 @@ final class QuoteConflict extends InvalidState
     public static function locked(QuoteStatus $status): self
     {
         return new self(sprintf('La cotización ya está %s; no se puede cambiar.', mb_strtolower($status->label())), 'QUOTE_LOCKED');
+    }
+
+    /** Pasó su vigencia: el mismo código que una marcada como vencida. */
+    public static function expired(CalendarDate $validUntil): self
+    {
+        // 2026-12-05 → 05/12/2026: el mensaje también lo lee el cliente en el portal.
+        $date = implode('/', array_reverse(explode('-', $validUntil->toString())));
+
+        return new self(sprintf('La cotización venció el %s; ya no se puede aceptar ni rechazar.', $date), 'QUOTE_LOCKED');
     }
 
     public static function notDraft(QuoteStatus $status): self

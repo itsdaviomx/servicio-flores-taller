@@ -306,6 +306,22 @@ describe('POST /portal/quote/decisions', function () {
         portalJob()->assertJsonPath('data.quote.status', 'sent')->assertJsonPath('data.quote.discount', '500.00');
     });
 
+    it('pasada la vigencia no deja aceptar: 409 QUOTE_LOCKED y la cotización sigue igual', function () {
+        $this->json('PATCH', '/api/v1/quotes/'.Ids::QUOTE, ['issuedOn' => '2026-12-01', 'validUntil' => '2026-12-04'], [
+            'CONTENT_TYPE' => 'application/merge-patch+json', 'If-Match' => '"v1"',
+        ])->assertOk();
+        enterPortal(portalUrl('/api/v1/quotes/'.Ids::QUOTE.'/links'));
+
+        portalDecide(['decision' => 'accepted'], version: '"v3"')
+            ->assertConflict()
+            ->assertJsonPath('code', 'QUOTE_LOCKED')
+            ->assertJsonPath('detail', 'La cotización venció el 04/12/2026; ya no se puede aceptar ni rechazar.');
+
+        portalJob()->assertJsonPath('data.quote.status', 'sent')->assertJsonPath('data.quote.validUntil', '2026-12-04');
+        expect(DB::table('quote_decisions')->count())->toBe(0)
+            ->and(DB::table('work_orders')->count())->toBe(0);
+    });
+
     it('pide If-Match e Idempotency-Key, y valida con las reglas de la cotización', function () {
         enterPortal(portalUrl('/api/v1/quotes/'.Ids::QUOTE.'/links'));
 

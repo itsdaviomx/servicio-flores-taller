@@ -17,7 +17,7 @@ import { PhotosSection } from '../photos/PhotosSection';
 import { PortalLinksSection } from '../portal/PortalLinksSection';
 import { useDeleteQuote, useQuote, type Quote } from './api';
 import { CustomerResponse } from './CustomerResponse';
-import { allowsChanges, QuoteStatusBadge, quoteListPath, quoteVehicleTitle, Section } from './parts';
+import { allowsChanges, isOutOfValidity, QuoteStatusBadge, quoteListPath, quoteVehicleTitle, Section } from './parts';
 
 export function QuoteDetailPage() {
     const { quoteId = '' } = useParams();
@@ -71,7 +71,14 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                         <QuoteStatusBadge status={quote.status} />
                         <span>
                             {formatCalendarDate(quote.issuedOn)}
-                            {quote.validUntil !== null && ` · vigente hasta ${formatCalendarDate(quote.validUntil)}`}
+                            {quote.validUntil !== null &&
+                                (isOutOfValidity(quote) ? (
+                                    <span className="font-medium text-amber-800">
+                                        {` · venció el ${formatCalendarDate(quote.validUntil)}`}
+                                    </span>
+                                ) : (
+                                    ` · vigente hasta ${formatCalendarDate(quote.validUntil)}`
+                                ))}
                         </span>
                     </span>
                 }
@@ -188,6 +195,10 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
 function portalBlockedReason(quote: Quote, items: number): string | null {
     if (quote.status === 'rejected' || quote.status === 'expired') {
         return 'Ya no está abierta: si el cliente todavía la quiere, haz una cotización nueva.';
+    }
+
+    if (isOutOfValidity(quote)) {
+        return 'Ya venció: cambia la vigencia para que el cliente la pueda aceptar.';
     }
 
     return items === 0 ? 'Agrega partidas para poder mandarle la cotización.' : null;

@@ -147,7 +147,7 @@ campo:
 | `406` | `NOT_ACCEPTABLE` | El reporte de pagos se pidió en un formato que no es JSON ni CSV |
 | `409` | `CUSTOMER_DELETED`, `VEHICLE_DELETED`, `QUOTE_DELETED` | `PUT` con el ID de un registro dado de baja: no se revive |
 | `409` | `QUOTE_ALREADY_EXISTS` | `PUT` de alta repetido con otro contenido |
-| `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; dar de baja una que no es borrador |
+| `409` | `QUOTE_LOCKED`, `QUOTE_NOT_DRAFT` | Cambiar una cotización ya decidida; decidir una vencida; dar de baja una que no es borrador |
 | `409` | `QUOTE_ALREADY_DECIDED`, `QUOTE_WITHOUT_ITEMS` | Decidir una cotización ya aceptada o rechazada; aceptar una sin partidas o mandársela al cliente |
 | `409` | `PORTAL_JOB_CLOSED`, `PORTAL_WITHOUT_QUOTE` | Generar un link de un trabajo cerrado hace más de 30 días; decidir desde el portal una orden sin cotización |
 | `409` | `QUOTE_NOT_ACCEPTED`, `QUOTE_ALREADY_CONVERTED`, `VEHICLE_DELETED` | Convertir en orden una cotización que no está aceptada, que ya se convirtió o cuyo vehículo se dio de baja |
@@ -158,6 +158,7 @@ campo:
 | `409` | `VEHICLE_ALREADY_OUT` | Mandar el carro a un colaborador cuando ya está con otro |
 | `409` | `ASSIGNMENT_CLOSED` | Corregir, terminar o cancelar una asignación terminada o cancelada |
 | `409` | `COLLABORATOR_HAS_OPEN_ASSIGNMENTS` | Dar de baja a un colaborador con trabajos abiertos |
+| `409` | `CUSTOMER_HAS_OPEN_WORK_ORDERS` | Dar de baja a un cliente con órdenes abiertas, suyas o de sus vehículos |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
 | `412` | `PRECONDITION_FAILED` | `If-Match` mal formado o ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
@@ -216,7 +217,7 @@ avisa con `Vary: Accept`. Otro `Accept` → `406 NOT_ACCEPTABLE`.
 | `PUT` | `/customers/{id}` | Alta o reemplazo con UUID del cliente (offline). Lo omitido queda vacío. ID de un cliente dado de baja → `409 CUSTOMER_DELETED` |
 | `GET` | `/customers/{id}` | Detalle; `include=vehicles` |
 | `PATCH` | `/customers/{id}` | Merge Patch; el resultado se valida como un alta |
-| `DELETE` | `/customers/{id}` | Baja lógica del cliente **y sus vehículos**, en una transacción. (Con el módulo de órdenes: `409` si tiene órdenes abiertas) |
+| `DELETE` | `/customers/{id}` | Baja lógica del cliente **y sus vehículos**, en una transacción. Con órdenes abiertas a su nombre o de alguno de sus vehículos (uno que compró con la orden a nombre del dueño anterior) → `409 CUSTOMER_HAS_OPEN_WORK_ORDERS`, y no se da de baja nada |
 | `GET` | `/vehicles` | Lista con `customerName`. `filter[customerId]`; `q` busca placas y VIN (`tnm-12` encuentra `TNM1234`), marca, modelo y clave de pintura. `sort`: `make`, `year`, `createdAt` (defecto `-createdAt`) |
 | `POST` · `PUT` | `/vehicles` · `/vehicles/{id}` | Alta; el dueño (`customerId`) debe ser un cliente activo |
 | `GET` · `PATCH` · `DELETE` | `/vehicles/{id}` | Detalle, actualización, baja. Cambiar `customerId` transfiere el vehículo con su historial |
@@ -334,8 +335,11 @@ se da de baja. Toda cotización nace en `draft` y pasa a `sent` (con
 con `accepted` → `422`). Es definitivo: decidir otra vez →
 `409 QUOTE_ALREADY_DECIDED`, y después ya no se cambia
 (`409 QUOTE_LOCKED`) ni se da de baja (`409 QUOTE_NOT_DRAFT`). Una vencida →
-`409 QUOTE_LOCKED`; aceptar una sin partidas →
-`409 QUOTE_WITHOUT_ITEMS`. Se guarda como evidencia la versión que se
+`409 QUOTE_LOCKED`, desde la app o el portal; aceptar una sin partidas →
+`409 QUOTE_WITHOUT_ITEMS`. Vencida es `expired` o con `validUntil` anterior
+a hoy en el calendario del taller (vale todo ese día). Nada cambia el estado
+al pasar la fecha: sigue `sent`, admite cambios, y extender `validUntil` la
+deja decidir otra vez. Se guarda como evidencia la versión que se
 decidió, el canal (`in_person` o `portal`; desde el portal, también IP y
 navegador) y la fecha; la cotización toma el estado y `decidedAt`.
 

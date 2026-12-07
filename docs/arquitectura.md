@@ -318,7 +318,10 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   "Registrar rechazo" (con motivo opcional) piden confirmación. Cada intento
   genera su `Idempotency-Key` al abrir el diálogo y la repite si se
   reintenta, así una mala señal no decide dos veces; cambiar el motivo ya es
-  otra petición y lleva clave nueva.
+  otra petición y lleva clave nueva. Pasada la vigencia (con la fecha del
+  dispositivo; el servidor decide con la del taller) no se ofrecen: el
+  detalle dice cuándo venció, lleva a cambiar la vigencia y no deja generar
+  el link.
 - **Órdenes:** la lista abre en "En el taller" y filtra atrasadas o por
   etapa. Una orden nace de dos formas: "Recibir el carro" en una cotización
   aceptada (solo se capturan kilometraje, gasolina, daños, objetos y
@@ -440,11 +443,13 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 - De arriba abajo: vehículo, etapa con barra de avance y fechas, la cuenta
   (partidas, pagado, por pagar), fotos con visor, historial y contacto
   (WhatsApp y llamar, si hay `WORKSHOP_PHONE`). Sin orden, la cotización
-  con "Aceptar" y "Rechazar" (motivo opcional); con orden, la cotización
-  queda plegada como referencia.
+  con "Aceptar" y "Rechazar" (motivo opcional), salvo si ya pasó su
+  vigencia: entonces dice cuándo venció; con orden, la cotización queda
+  plegada como referencia.
 - Decidir pide confirmación y manda `If-Match` de la versión que se ve y
   una `Idempotency-Key` por intento. Un `412` dice que el taller la cambió
-  y ofrece ver la actual; un `429`, que espere o llame.
+  y un `409` (por ejemplo, venció a medianoche con la página abierta) da el
+  motivo; los dos ofrecen ver la actual. Un `429` pide que espere o llame.
 - Un `401` muestra "Este link ya no sirve" (o, sin link, que abra el que le
   mandaron). Usa el mismo cliente HTTP y componentes de `shared/` que la
   app interna, sin el router: `LinkButton` vive aparte de `Button` para que
@@ -466,9 +471,10 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 3. El portal muestra etapa, fechas de recepción y entrega estimada, la
    cuenta, la cotización, el historial con las notas marcadas para el
    cliente y las fotos marcadas como visibles.
-4. El cliente puede aceptar o rechazar la cotización. La decisión incluye la
-   versión que vio (`If-Match`): si la cotización cambió mientras tanto, se
-   rechaza con `412` y el portal le muestra la versión nueva.
+4. El cliente puede aceptar o rechazar la cotización dentro de su vigencia
+   (con la fecha del taller; después, `409 QUOTE_LOCKED`). La decisión
+   incluye la versión que vio (`If-Match`): si la cotización cambió mientras
+   tanto, se rechaza con `412` y el portal le muestra la versión nueva.
 5. Cada decisión guarda fecha, IP y navegador como evidencia, y se ve en la
    app como "Desde el portal". El aviso por correo queda pendiente (SMTP).
 

@@ -344,6 +344,24 @@ describe('DecideQuote', function () {
             ->toThrow(QuoteConflict::class, 'La cotización ya está rechazada; esa decisión es definitiva.');
     });
 
+    it('pasada la vigencia responde QUOTE_LOCKED antes de validar, sin guardar nada', function () {
+        (new PatchQuote($this->quotes, new QuoteItemsParser($this->references), $this->transaction, $this->audit))
+            ->handle($this->id, 1, ['validUntil' => '2026-12-04']);
+
+        expect(fn () => $this->decide->handle($this->id, 2, new DecisionInput, DecisionChannel::Portal))
+            ->toThrow(QuoteConflict::class, 'La cotización venció el 04/12/2026; ya no se puede aceptar ni rechazar.')
+            ->and($this->quotes->stored(Ids::QUOTE)?->status())->toBe(QuoteStatus::Draft)
+            ->and($this->quotes->decisions(Ids::QUOTE))->toBe([]);
+    });
+
+    it('el último día de la vigencia todavía se acepta', function () {
+        (new PatchQuote($this->quotes, new QuoteItemsParser($this->references), $this->transaction, $this->audit))
+            ->handle($this->id, 1, ['validUntil' => '2026-12-05']);
+        $this->decide->handle($this->id, 2, new DecisionInput('accepted'), DecisionChannel::Portal);
+
+        expect($this->quotes->stored(Ids::QUOTE)?->status())->toBe(QuoteStatus::Accepted);
+    });
+
     it('valida la decisión y el motivo', function (DecisionInput $input, array $expected) {
         expect(validationErrors(fn () => $this->decide->handle($this->id, 1, $input, DecisionChannel::InPerson)))->toBe($expected)
             ->and($this->quotes->stored(Ids::QUOTE)?->status())->toBe(QuoteStatus::Draft);
