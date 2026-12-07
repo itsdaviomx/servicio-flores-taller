@@ -43,7 +43,7 @@ flowchart LR
     cliente([Cliente · celular]) --> portal[Portal del cliente]
     spa -->|/api/v1 · cookie Sanctum| api
     portal -->|/api/v1/portal · sesión del portal| api
-    subgraph hosting [HostGator · taller.servicioflores.com]
+    subgraph hosting [HostGator · taller.example.com]
         api[Laravel · API v1] --> db[(MySQL)]
         api --> files[Fotos privadas<br/>fuera de public/]
     end
@@ -456,7 +456,7 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 1. Desde la app interna se genera un link para una cotización u orden. El token
    (256 bits aleatorios) se muestra **una sola vez**; en la base se guarda solo
    su hash SHA-256. Generar el link de un borrador lo marca como enviado.
-2. El link es `https://taller.servicioflores.com/portal#{token}`. El token
+2. El link es `https://taller.example.com/portal#{token}`. El token
    va en el **fragmento**, que el navegador nunca manda al servidor: no
    queda en logs, en la sesión ni en la vista previa que arma WhatsApp. La
    página lo lee, lo quita de la barra y lo cambia por una sesión

@@ -7,7 +7,8 @@ interna, al portal del cliente y a la sincronización offline (fase 1.5).
 
 ### Base y versionado
 
-- Base: `https://taller.servicioflores.com/api/v1`.
+- Base: `https://taller.example.com/api/v1` (dominio de ejemplo; el real sale
+  de `APP_URL`, igual que el `type` de los errores).
 - El prefijo `/v1` es la **versión mayor** del contrato. Agregar campos o
   endpoints no cambia la versión; quitar o cambiar el significado de algo sí
   (`/v2`, conviviendo con `/v1` mientras se migra).
@@ -108,7 +109,7 @@ Formato Problem Details (RFC 9457), `Content-Type: application/problem+json`:
 
 ```json
 {
-  "type": "https://taller.servicioflores.com/errors/validation-failed",
+  "type": "https://taller.example.com/errors/validation-failed",
   "title": "La petición tiene datos inválidos",
   "status": 422,
   "code": "VALIDATION_FAILED",
@@ -899,7 +900,7 @@ arriba) y responden:
     "lastUsedAt": null,
     "revokedAt": null,
     "expiresAt": null,
-    "url": "https://taller.servicioflores.com/portal#Xq3…"
+    "url": "https://taller.example.com/portal#Xq3…"
   }
 }
 ```
