@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { isApiError } from '@/shared/api/client';
 import { formatCalendarDate, formatDateTime } from '@/shared/format';
-import { Button, LinkButton } from '@/shared/ui/Button';
+import { Button } from '@/shared/ui/Button';
+import { ItemsTable } from '@/shared/ui/ItemsTable';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
@@ -13,7 +15,6 @@ import { flash, useFlash } from '../flash';
 import { BALANCE_TONES, balanceLabel, balanceState } from '../payments/parts';
 import { PaymentsSection } from '../payments/PaymentsSection';
 import { PhotosSection } from '../photos/PhotosSection';
-import { ItemsTable } from '../quotes/ItemsTable';
 import { quoteVehicleTitle, Section } from '../quotes/parts';
 import type { PhotoKind } from '../photos/api';
 import { useOrder, type WorkOrder } from './api';

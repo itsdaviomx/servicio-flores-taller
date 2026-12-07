@@ -1,7 +1,6 @@
 import type { ButtonHTMLAttributes } from 'react';
-import { Link, type LinkProps } from 'react-router';
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
+export type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 const base =
     'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-base font-medium whitespace-nowrap ' +
@@ -23,11 +22,4 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant
 
 export function Button({ variant = 'secondary', className = '', type = 'button', ...props }: ButtonProps) {
     return <button type={type} className={buttonClass(variant, className)} {...props} />;
-}
-
-type LinkButtonProps = LinkProps & { variant?: Variant };
-
-/** Link con apariencia de botón (navegación, no acciones). */
-export function LinkButton({ variant = 'secondary', className = '', ...props }: LinkButtonProps) {
-    return <Link className={buttonClass(variant, typeof className === 'string' ? className : '')} {...props} />;
 }

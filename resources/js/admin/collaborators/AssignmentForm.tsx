@@ -2,9 +2,10 @@ import { useRef, useState, type FormEvent } from 'react';
 
 import { isApiError } from '@/shared/api/client';
 import { moneyInput, todayIso } from '@/shared/format';
-import { Button, LinkButton } from '@/shared/ui/Button';
+import { Button } from '@/shared/ui/Button';
 import { SelectField, TextAreaField, TextField } from '@/shared/ui/fields';
 import { fieldErrorsOf, focusFirstInvalid, FormErrorSummary } from '@/shared/ui/forms';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { Sheet } from '@/shared/ui/Sheet';
 import { Banner } from '@/shared/ui/states';
 import { uuidv7 } from '@/shared/uuid';

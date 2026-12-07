@@ -3,8 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { isApiError } from '@/shared/api/client';
 import { formatCalendarDate } from '@/shared/format';
-import { Button, LinkButton } from '@/shared/ui/Button';
+import { Button } from '@/shared/ui/Button';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { ItemsTable } from '@/shared/ui/ItemsTable';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
@@ -13,7 +15,6 @@ import { flash, useFlash } from '../flash';
 import { PhotosSection } from '../photos/PhotosSection';
 import { useDeleteQuote, useQuote, type Quote } from './api';
 import { CustomerResponse } from './CustomerResponse';
-import { ItemsTable } from './ItemsTable';
 import { allowsChanges, QuoteStatusBadge, quoteListPath, quoteVehicleTitle, Section } from './parts';
 
 export function QuoteDetailPage() {

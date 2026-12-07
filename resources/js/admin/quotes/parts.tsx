@@ -26,11 +26,6 @@ export function QuoteStatusBadge({ status }: { status: QuoteStatus }) {
     );
 }
 
-/** Cantidad de la API sin ceros de relleno: "1.00" → "1"; "1.50" → "1.5". */
-export function formatQuantity(quantity: string): string {
-    return quantity.includes('.') ? quantity.replace(/\.?0+$/, '') : quantity;
-}
-
 /** Solo borradores y enviadas admiten cambios (docs/api.md). */
 export function allowsChanges(quote: Pick<Quote, 'status'>): boolean {
     return quote.status === 'draft' || quote.status === 'sent';

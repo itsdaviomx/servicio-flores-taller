@@ -3,8 +3,9 @@ import { useNavigate, useParams } from 'react-router';
 
 import { isApiError } from '@/shared/api/client';
 import { formatDate, formatPhone, plural, whatsappUrl } from '@/shared/format';
-import { Button, buttonClass, LinkButton } from '@/shared/ui/Button';
+import { Button, buttonClass } from '@/shared/ui/Button';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 

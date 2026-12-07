@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router';
 
 import { formatCalendarDate, formatDate, formatMoney, plural } from '@/shared/format';
-import { Button, LinkButton } from '@/shared/ui/Button';
+import { Button } from '@/shared/ui/Button';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { ChoiceSelect, SearchBar, SortSelect, useUrlChoice, useUrlSearch, useUrlSort } from '@/shared/ui/list';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';

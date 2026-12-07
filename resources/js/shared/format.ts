@@ -90,6 +90,11 @@ export function formatMoney(amount: string): string {
     return `${sign}$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${cents.padEnd(2, '0')}`;
 }
 
+/** Cantidad decimal de la API sin ceros de sobra: "2.50" → "2.5", "1.00" → "1". */
+export function formatQuantity(quantity: string): string {
+    return quantity.includes('.') ? quantity.replace(/\.?0+$/, '') : quantity;
+}
+
 /** Lo capturado ("$1,250.50") → importe para la API ("1250.50"); el servidor lo valida. */
 export function moneyInput(text: string): string {
     return text.replace(/[\s$,]/g, '');

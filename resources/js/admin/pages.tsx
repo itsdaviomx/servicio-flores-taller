@@ -1,6 +1,6 @@
 import { useRouteError } from 'react-router';
 
-import { LinkButton } from '@/shared/ui/Button';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 
