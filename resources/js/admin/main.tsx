@@ -7,6 +7,7 @@ import { RouterProvider } from 'react-router';
 
 import { queryClient } from './queryClient';
 import { router } from './router';
+import { registerServiceWorker } from './serviceWorker';
 
 const root = document.getElementById('app');
 
@@ -21,3 +22,5 @@ createRoot(root).render(
         </QueryClientProvider>
     </StrictMode>,
 );
+
+registerServiceWorker();
