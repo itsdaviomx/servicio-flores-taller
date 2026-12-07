@@ -78,8 +78,9 @@ erDiagram
 
 Índices: `plate`, `vin`. Dar de baja un cliente da de baja sus vehículos en
 la misma transacción. No se da de baja si tiene órdenes abiertas, a su nombre
-o de alguno de sus vehículos: dejaría un carro del taller sin dueño. Clientes
-pregunta a Órdenes por un puerto (`OpenWorkOrders`), no por su tabla.
+o de alguno de sus vehículos: dejaría un carro del taller sin dueño. Tampoco
+se da de baja un vehículo con órdenes abiertas. Clientes pregunta a Órdenes
+por un puerto (`OpenWorkOrders`), no por su tabla.
 
 ### `services` (catálogo)
 | Columna | Tipo | Notas |
