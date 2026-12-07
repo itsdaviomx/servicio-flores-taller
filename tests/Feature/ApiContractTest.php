@@ -50,6 +50,14 @@ it('agrega cabeceras de seguridad y prohíbe guardar la API en caché', function
         ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
 });
 
+it('pide HTTPS por un año solo en respuestas por HTTPS', function () {
+    $this->get('https://localhost/up')
+        ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+
+    $this->get('http://localhost/up')
+        ->assertHeaderMissing('Strict-Transport-Security');
+});
+
 it('reutiliza un X-Correlation-Id válido y descarta uno inválido', function () {
     $user = User::factory()->create();
     $received = '0193A6F0-AAAA-7000-8000-000000000001';
