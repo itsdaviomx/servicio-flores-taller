@@ -17,3 +17,9 @@ Artisan::command('idempotency:purge', function (IdempotencyStore $store): void {
 })->purpose('Borra las claves de idempotencia de más de 24 horas');
 
 Schedule::command('idempotency:purge')->daily();
+
+// Respaldo de la base cada noche, con el taller cerrado (docs/respaldos.md).
+Schedule::command('backup:create')
+    ->dailyAt('03:00')
+    ->timezone(config()->string('workshop.timezone'))
+    ->withoutOverlapping();

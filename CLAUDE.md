@@ -48,4 +48,5 @@ npm run build       # typecheck + build de Vite
 Git Flow (`main`, `develop`, `feature/*`, `release/*`, `hotfix/*`, merge
 `--no-ff`) y Conventional Commits. Producción: HostGator con PHP 8.5
 (`config.platform.php` fijado en `composer.json`) y MySQL 8.0, sin SSH: se
-despliega por FTP con `scripts/deploy/` ([docs/despliegue.md](docs/despliegue.md)).
+despliega por FTP con `scripts/deploy/` ([docs/despliegue.md](docs/despliegue.md));
+los respaldos, en [docs/respaldos.md](docs/respaldos.md).
