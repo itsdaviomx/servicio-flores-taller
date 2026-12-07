@@ -24,7 +24,7 @@ capas, CI, Git Flow), adaptadas a Laravel y a hosting compartido.
 | Backend | **Laravel 13** (requiere PHP ≥ 8.3; producción en 8.5) |
 | Base de datos | MySQL 8 / MariaDB (la del hosting), `utf8mb4` |
 | Autenticación interna | Laravel Sanctum, modo SPA: cookie de sesión `HttpOnly` + CSRF, mismo dominio |
-| Portal del cliente | Link con token de un solo propósito → sesión acotada a ese trabajo |
+| Portal del cliente | Link con token en el fragmento (`/portal#token`) → sesión de Laravel acotada a ese trabajo |
 | Frontend | React 19 + TypeScript + Tailwind 4 (Vite), servido por Laravel desde el mismo dominio |
 | Documentación de API | OpenAPI 3.1 generado desde el código (Scramble) + colección Bruno/Postman |
 | Pruebas | Pest (unitarias, de contrato HTTP y de integración con MySQL) |
@@ -42,7 +42,7 @@ flowchart LR
     ipad([iPad · app interna]) --> spa[SPA interna]
     cliente([Cliente · celular]) --> portal[Portal del cliente]
     spa -->|/api/v1 · cookie Sanctum| api
-    portal -->|/api/v1/portal · cookie de portal| api
+    portal -->|/api/v1/portal · sesión del portal| api
     subgraph hosting [HostGator · taller.servicioflores.com]
         api[Laravel · API v1] --> db[(MySQL)]
         api --> files[Fotos privadas<br/>fuera de public/]
@@ -209,6 +209,17 @@ flowchart LR
   GPS de la cámara no se guarda) y con tamaño acotado (2048 px, más una
   miniatura de 480). Los archivos van al disco privado (`storage/app/private`),
   nunca a `public/`, y se sirven por la API con la sesión.
+- **Portal: lee en plano, escribe por los dueños.** Lo que ve el cliente
+  junta cotización, orden, cliente, vehículo, pagos, etapas y fotos; su
+  puerto de consulta (`PortalJobQueries`) lo lee en plano, con las reglas
+  de visibilidad en la consulta misma (nada interno sale de la base). Las
+  dos escrituras van por puertos: `PortalJobs` manda la cotización al
+  generar el link (adaptador sobre el `QuoteRepository`) y
+  `PortalQuoteDecisions` decide con el caso de uso `DecideQuote` de
+  Cotizaciones, canal `portal` y la evidencia (IP y navegador). Así la
+  regla "se decide una vez, sobre la versión que se vio" es la misma en
+  persona y desde el celular. El vencimiento del link no se guarda: se
+  calcula de cuándo se cerró el trabajo.
 - **El IVA se desglosa al reportar, no al guardar.** Los importes se guardan
   con IVA incluido; `TaxRate` (dominio de `Shared`, tasa de `TAX_RATE`)
   separa base e IVA de cada pago en enteros, sin flotantes, y los totales
@@ -337,6 +348,11 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   marcar si el cliente la ve, cambiar el tipo y borrar. Las `<img>` van con
   `referrerPolicy="origin"`, como el cliente HTTP, para que Sanctum
   reconozca la sesión.
+- **Link para el cliente:** en el detalle de la cotización y de la orden.
+  "Generar link" muestra el link una sola vez con "Enviar por WhatsApp" (al
+  número del cliente, con el mensaje escrito) y "Copiar"; abajo, cada link
+  con cuándo se abrió por última vez, su estado y "Revocar". Una cotización
+  sin partidas, rechazada o vencida no deja generar.
 - **Según el ancho del contenido**, no de la pantalla (container queries):
   en el iPad vertical la barra lateral deja poco espacio, así que las
   partidas y los pagos del mes se ven como tarjetas y la búsqueda va arriba
@@ -347,29 +363,57 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven sus
   cotizaciones recientes.
 
+### Portal (`resources/js/portal`)
+
+- Una sola página, pensada para el celular y centrada en pantallas
+  grandes. Antes de pintar, `main.tsx` lee el token del fragmento y lo
+  quita de la barra y del historial (`history.replaceState`); la primera
+  consulta lo cambia por la sesión y después pide el trabajo. Recargar usa
+  la sesión que ya hay; abrir otro link en la misma pestaña (solo cambia el
+  fragmento) se detecta con `hashchange`.
+- De arriba abajo: vehículo, etapa con barra de avance y fechas, la cuenta
+  (partidas, pagado, por pagar), fotos con visor, historial y contacto
+  (WhatsApp y llamar, si hay `WORKSHOP_PHONE`). Sin orden, la cotización
+  con "Aceptar" y "Rechazar" (motivo opcional); con orden, la cotización
+  queda plegada como referencia.
+- Decidir pide confirmación y manda `If-Match` de la versión que se ve y
+  una `Idempotency-Key` por intento. Un `412` dice que el taller la cambió
+  y ofrece ver la actual; un `429`, que espere o llame.
+- Un `401` muestra "Este link ya no sirve" (o, sin link, que abra el que le
+  mandaron). Usa el mismo cliente HTTP y componentes de `shared/` que la
+  app interna, sin el router: `LinkButton` vive aparte de `Button` para que
+  el portal no lo descargue. Las etiquetas para el cliente son propias
+  (`portal/labels.ts`).
+
 ## Portal del cliente
 
 1. Desde la app interna se genera un link para una cotización u orden. El token
    (256 bits aleatorios) se muestra **una sola vez**; en la base se guarda solo
-   su hash SHA-256.
-2. El cliente abre `https://taller.servicioflores.com/p/{token}`. El servidor
-   valida el hash, crea una sesión de portal acotada a ese trabajo (cookie
-   `HttpOnly`, `SameSite=Lax`) y redirige a `/portal`. El token deja de estar
-   en la barra de direcciones.
+   su hash SHA-256. Generar el link de un borrador lo marca como enviado.
+2. El link es `https://taller.servicioflores.com/portal#{token}`. El token
+   va en el **fragmento**, que el navegador nunca manda al servidor: no
+   queda en logs, en la sesión ni en la vista previa que arma WhatsApp. La
+   página lo lee, lo quita de la barra y lo cambia por una sesión
+   (`POST /api/v1/portal/session`, que regenera el ID de sesión). La sesión
+   guarda solo el ID del link y se revalida en cada petición: revocar o
+   vencer corta el acceso de inmediato.
 3. El portal muestra etapa, fechas de recepción y entrega estimada, la
-   cotización y las fotos marcadas como visibles.
+   cuenta, la cotización, el historial con las notas marcadas para el
+   cliente y las fotos marcadas como visibles.
 4. El cliente puede aceptar o rechazar la cotización. La decisión incluye la
    versión que vio (`If-Match`): si la cotización cambió mientras tanto, se
    rechaza con `412` y el portal le muestra la versión nueva.
-5. Cada decisión guarda fecha, IP y navegador como evidencia, y te llega un
-   correo.
+5. Cada decisión guarda fecha, IP y navegador como evidencia, y se ve en la
+   app como "Desde el portal". El aviso por correo queda pendiente (SMTP).
 
 **Qué no ve el cliente:** colaboradores externos, costos internos, notas
 internas, la bitácora, fotos no marcadas como visibles. El portal traduce los
 estados internos a etiquetas públicas ("En hojalatería", "Esperando
 material").
 
-Los links se pueden revocar y vencen 30 días después de entregar el vehículo.
+Los links se pueden revocar y vencen 30 días después de que el trabajo se
+cierra (entregado o cancelado; cotización rechazada o vencida). Límites:
+20 entradas por minuto por IP y 10 decisiones por hora por link.
 
 ## Colaboradores externos
 
@@ -395,6 +439,8 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 - HTTPS obligatorio (AutoSSL) y HSTS.
 - Contraseña con hash (bcrypt/argon2), login con límite de intentos.
 - CSRF en todas las peticiones con cookie; `SameSite=Lax`.
+- Links del portal con 256 bits aleatorios, guardados como hash y
+  llevados en el fragmento de la URL; la página es `no-referrer`.
 - Fotos fuera de `public/`, servidas solo tras autorizar (interna o portal),
   re-codificadas en el servidor: nunca se guarda ni se sirve el archivo
   original, ni sus metadatos.
