@@ -56,6 +56,12 @@ final class QuoteConflict extends InvalidState
         return new self('Una cotización sin partidas no se puede aceptar.', 'QUOTE_WITHOUT_ITEMS');
     }
 
+    /** El cliente no debe recibir una cotización vacía. */
+    public static function emptyToSend(): self
+    {
+        return new self('Agrega al menos una partida antes de mandarle la cotización al cliente.', 'QUOTE_WITHOUT_ITEMS');
+    }
+
     public function errorCode(): string
     {
         return $this->stableCode;

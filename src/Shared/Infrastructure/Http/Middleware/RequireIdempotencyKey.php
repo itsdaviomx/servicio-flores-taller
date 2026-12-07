@@ -22,6 +22,13 @@ use Workshop\Shared\Infrastructure\Persistence\StoredResponse;
  */
 final readonly class RequireIdempotencyKey
 {
+    /**
+     * Atributo de la petición con el dueño de las claves cuando no es un
+     * usuario de la app (el portal pone el link): las claves de uno no
+     * repiten respuestas de otro.
+     */
+    public const SCOPE = 'idempotency.scope';
+
     /** Cabeceras de la respuesta original que vuelven al repetirla. */
     private const REPLAYED_HEADERS = ['Content-Type', 'ETag', 'Location'];
 
@@ -41,8 +48,7 @@ final readonly class RequireIdempotencyKey
         }
 
         $key = strtolower($key);
-        $user = $request->user()?->getAuthIdentifier();
-        $scope = 'user:'.(is_scalar($user) ? (string) $user : 'guest');
+        $scope = $this->scope($request);
         $fingerprint = $this->fingerprint($request);
         $stored = $this->store->find($scope, $key);
 
@@ -66,6 +72,19 @@ final readonly class RequireIdempotencyKey
         }
 
         return $response;
+    }
+
+    private function scope(Request $request): string
+    {
+        $scope = $request->attributes->get(self::SCOPE);
+
+        if (is_string($scope) && $scope !== '') {
+            return $scope;
+        }
+
+        $user = $request->user()?->getAuthIdentifier();
+
+        return 'user:'.(is_scalar($user) ? (string) $user : 'guest');
     }
 
     /**

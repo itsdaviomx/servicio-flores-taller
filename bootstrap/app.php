@@ -8,6 +8,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Workshop\Shared\Application\InvalidInput;
 use Workshop\Shared\Domain\DomainError;
+use Workshop\Shared\Infrastructure\Http\AccessFailure;
 use Workshop\Shared\Infrastructure\Http\ApiExceptionRenderer;
 use Workshop\Shared\Infrastructure\Http\IdempotencyFailure;
 use Workshop\Shared\Infrastructure\Http\InvalidQueryParameter;
@@ -42,6 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
             InvalidRequestBody::class,
             PreconditionFailure::class,
             IdempotencyFailure::class,
+            AccessFailure::class,
         ]);
 
         $exceptions->shouldRenderJsonWhen(

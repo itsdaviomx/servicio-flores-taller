@@ -25,6 +25,9 @@ final class Quote
     /** Decisión tomada desde que se leyó: el repositorio la guarda como evidencia. */
     private ?QuoteDecision $newDecision = null;
 
+    /** Cuándo se envió, si fue desde que se leyó: el repositorio guarda la fecha. */
+    private ?DateTimeImmutable $sentNow = null;
+
     /** @param  list<QuoteItem>  $items */
     private function __construct(
         private readonly QuoteId $id,
@@ -121,16 +124,48 @@ final class Quote
      * El cliente acepta o rechaza la versión leída (la que vio). Es
      * definitivo: después la cotización ya no cambia.
      */
-    public function decide(DecisionOutcome $outcome, DecisionChannel $channel, ?string $reason, DateTimeImmutable $at): void
-    {
+    public function decide(
+        DecisionOutcome $outcome,
+        DecisionChannel $channel,
+        ?string $reason,
+        DateTimeImmutable $at,
+        ?DecisionEvidence $evidence = null,
+    ): void {
         $this->ensureDecidable();
 
         if ($outcome === DecisionOutcome::Accepted && $this->items === []) {
             throw QuoteConflict::withoutItems();
         }
 
-        $this->newDecision = new QuoteDecision($outcome, $channel, $reason, $this->version, $at);
+        $this->newDecision = new QuoteDecision($outcome, $channel, $reason, $this->version, $at, $evidence);
         $this->status = $outcome->status();
+    }
+
+    /**
+     * El cliente ya puede verla (se generó su link del portal): un borrador
+     * pasa a enviada. En cualquier otro estado no cambia nada.
+     *
+     * @return bool si cambió (y hay que guardarla)
+     */
+    public function send(DateTimeImmutable $at): bool
+    {
+        if ($this->status !== QuoteStatus::Draft) {
+            return false;
+        }
+
+        if ($this->items === []) {
+            throw QuoteConflict::emptyToSend();
+        }
+
+        $this->status = QuoteStatus::Sent;
+        $this->sentNow = $at;
+
+        return true;
+    }
+
+    public function sentNow(): ?DateTimeImmutable
+    {
+        return $this->sentNow;
     }
 
     public function ensureDecidable(): void

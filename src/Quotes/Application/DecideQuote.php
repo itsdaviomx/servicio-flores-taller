@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Workshop\Quotes\Application;
 
 use Workshop\Quotes\Domain\DecisionChannel;
+use Workshop\Quotes\Domain\DecisionEvidence;
 use Workshop\Quotes\Domain\DecisionOutcome;
 use Workshop\Quotes\Domain\QuoteDecision;
 use Workshop\Quotes\Domain\QuoteId;
@@ -25,8 +26,13 @@ final readonly class DecideQuote
         private Clock $clock,
     ) {}
 
-    public function handle(QuoteId $id, int $expectedVersion, DecisionInput $input, DecisionChannel $channel): void
-    {
+    public function handle(
+        QuoteId $id,
+        int $expectedVersion,
+        DecisionInput $input,
+        DecisionChannel $channel,
+        ?DecisionEvidence $evidence = null,
+    ): void {
         $quote = $this->quotes->find($id) ?? throw QuoteNotFound::withId($id);
         $quote->ensureVersion($expectedVersion);
         $quote->ensureDecidable();
@@ -45,7 +51,7 @@ final readonly class DecideQuote
         $fields->throwIfInvalid();
         assert($outcome !== null);
 
-        $quote->decide($outcome, $channel, $reason, $this->clock->now());
+        $quote->decide($outcome, $channel, $reason, $this->clock->now(), $evidence);
         $this->quotes->save($quote);
     }
 }
