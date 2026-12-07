@@ -10,6 +10,10 @@ use Workshop\Portal\Domain\PortalLink;
 use Workshop\Portal\Domain\PortalLinkId;
 use Workshop\Portal\Domain\PortalLinkRepository;
 use Workshop\Portal\Domain\PortalToken;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
+use Workshop\Shared\Application\AuditEntry;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\IdGenerator;
 use Workshop\Shared\Application\TransactionRunner;
@@ -28,6 +32,7 @@ final readonly class CreatePortalLink
         private IdGenerator $ids,
         private Clock $clock,
         private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     public function handle(PortalJob $job): CreatedPortalLink
@@ -44,6 +49,13 @@ final readonly class CreatePortalLink
         $this->transaction->run(function () use ($job, $now, $link): void {
             $this->jobs->share($job, $now);
             $this->links->save($link);
+            $this->audit->record(new AuditEntry(
+                AuditEntity::PortalLink,
+                $link->id()->toString(),
+                AuditAction::Created,
+                workOrderId: $link->job()->workOrderId?->toString(),
+                quoteId: $link->job()->quoteId?->toString(),
+            ));
         });
 
         return new CreatedPortalLink($link->id(), $token);

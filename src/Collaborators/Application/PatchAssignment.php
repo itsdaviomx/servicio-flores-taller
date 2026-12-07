@@ -9,8 +9,11 @@ use Workshop\Collaborators\Domain\AssignmentNotFound;
 use Workshop\Collaborators\Domain\AssignmentRepository;
 use Workshop\Collaborators\Domain\CollaboratorId;
 use Workshop\Collaborators\Domain\VehicleLocation;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
+use Workshop\Shared\Application\TransactionRunner;
 use Workshop\WorkOrders\Domain\WorkOrderNotFound;
 
 /**
@@ -25,6 +28,8 @@ final readonly class PatchAssignment
         private AssignableOrders $orders,
         private AssignmentGuards $guards,
         private Clock $clock,
+        private TransactionRunner $transaction,
+        private AssignmentAudit $audit,
     ) {}
 
     /** @param  array<string, mixed>  $changes  JSON Merge Patch */
@@ -55,7 +60,17 @@ final readonly class PatchAssignment
             $this->guards->ensureVehicleInShop($order, except: $id);
         }
 
+        $before = $this->audit->snapshot($assignment);
         $assignment->revise($details, $today);
-        $this->assignments->save($assignment);
+        $diff = AuditChange::between($before, $this->audit->snapshot($assignment));
+
+        $this->transaction->run(function () use ($assignment, $diff): void {
+            $this->assignments->save($assignment);
+
+            // Solo lo acordado: fechas, notas y dónde está el carro no van a la bitácora.
+            if ($diff !== []) {
+                $this->audit->record($assignment, AuditAction::Updated, $diff);
+            }
+        });
     }
 }

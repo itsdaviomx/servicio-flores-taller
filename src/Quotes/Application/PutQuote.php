@@ -10,6 +10,9 @@ use Workshop\Quotes\Domain\Quote;
 use Workshop\Quotes\Domain\QuoteConflict;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteRepository;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
 use Workshop\Shared\Application\TransactionRunner;
@@ -31,6 +34,7 @@ final readonly class PutQuote
         private QuoteNumbers $numbers,
         private Clock $clock,
         private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     /** @return bool true si se creó; false si ya existía con el mismo contenido */
@@ -74,7 +78,9 @@ final readonly class PutQuote
 
         $this->transaction->run(function () use ($id, $ownerId, $vehicleId, $terms, $items): void {
             $number = $this->numbers->next($this->clock->today()->year());
-            $this->quotes->save(Quote::draft($id, $number, $ownerId, $vehicleId, $terms, $items));
+            $quote = Quote::draft($id, $number, $ownerId, $vehicleId, $terms, $items);
+            $this->quotes->save($quote);
+            $this->audit->record(QuoteAudit::entry($quote, AuditAction::Created, AuditChange::initial(QuoteAudit::snapshot($quote))));
         });
 
         return true;

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Workshop\WorkOrders\Application;
 
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
+use Workshop\Shared\Application\TransactionRunner;
 use Workshop\Shared\Domain\InvalidValue;
 use Workshop\WorkOrders\Domain\HoldReason;
 use Workshop\WorkOrders\Domain\StatusChange;
@@ -27,6 +31,8 @@ final readonly class ChangeWorkOrderStatus
         private WorkOrderRepository $orders,
         private VehicleWhereabouts $whereabouts,
         private Clock $clock,
+        private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     public function handle(WorkOrderId $id, int $expectedVersion, StatusChangeInput $input): void
@@ -67,8 +73,20 @@ final readonly class ChangeWorkOrderStatus
             }
         }
 
+        $previous = $order->status();
         $order->changeStatus($status, $hold, $note, $input->visibleToCustomer, $this->clock->now());
-        $this->orders->save($order);
+
+        $this->transaction->run(function () use ($order, $previous, $status, $note): void {
+            $this->orders->save($order);
+
+            // Los cambios de etapa ya tienen su historial; a la bitácora solo va la cancelación.
+            if ($status === WorkOrderStatus::Cancelled) {
+                $this->audit->record(WorkOrderAudit::entry($order, AuditAction::Cancelled, AuditChange::between(
+                    ['status' => $previous->value],
+                    ['status' => $status->value, 'note' => $note],
+                )));
+            }
+        });
     }
 
     private static function isBlank(?string $value): bool

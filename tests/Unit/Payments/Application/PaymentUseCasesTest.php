@@ -6,6 +6,8 @@ use Tests\Support\FakePayableOrders;
 use Tests\Support\FixedClock;
 use Tests\Support\Ids;
 use Tests\Support\InMemoryPaymentRepository;
+use Tests\Support\MemoryAuditTrail;
+use Tests\Support\RecordingTransactionRunner;
 use Tests\Support\SequentialIdGenerator;
 use Workshop\Payments\Application\CancelPayment;
 use Workshop\Payments\Application\PatchPayment;
@@ -20,6 +22,9 @@ use Workshop\Payments\Domain\PaymentConflict;
 use Workshop\Payments\Domain\PaymentId;
 use Workshop\Payments\Domain\PaymentMethod;
 use Workshop\Payments\Domain\PaymentNotFound;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
+use Workshop\Shared\Application\InvalidInput;
 use Workshop\Shared\Application\Page;
 use Workshop\Shared\Application\PageRequest;
 use Workshop\Shared\Domain\CalendarDate;
@@ -61,9 +66,11 @@ beforeEach(function () {
         ->add(Ids::ORDER, 'ORD-2026-0001')
         ->add(Ids::OTHER_ORDER, 'ORD-2026-0002', cancelled: true);
     $this->clock = new FixedClock('2026-12-05', '17:45:00');
-    $this->record = new RecordPayment($this->payableOrders, $this->payments, new SequentialIdGenerator(Ids::PAYMENT, Ids::OTHER_PAYMENT), $this->clock);
-    $this->patch = new PatchPayment($this->payments, $this->clock);
-    $this->cancel = new CancelPayment($this->payments, $this->clock);
+    $this->audit = new MemoryAuditTrail;
+    $transaction = new RecordingTransactionRunner;
+    $this->record = new RecordPayment($this->payableOrders, $this->payments, new SequentialIdGenerator(Ids::PAYMENT, Ids::OTHER_PAYMENT), $this->clock, $transaction, $this->audit);
+    $this->patch = new PatchPayment($this->payments, $this->clock, $transaction, $this->audit);
+    $this->cancel = new CancelPayment($this->payments, $this->clock, $transaction, $this->audit);
     $this->order = WorkOrderId::fromString(Ids::ORDER);
     $this->id = PaymentId::fromString(Ids::PAYMENT);
 });
@@ -268,4 +275,57 @@ describe('ReportMonth', function () {
     it('rechaza meses mal escritos', function (string $value) {
         ReportMonth::fromString($value);
     })->throws(InvalidValue::class, 'Usa el mes como AAAA-MM')->with(['2026-13', '2026-00', '2026-1', '12-2026', '1999-12', '2026-12-01', '']);
+});
+
+describe('bitácora de pagos', function () {
+    it('anota el alta con todo lo capturado, en la orden y con el monto como nombre', function () {
+        $this->record->handle($this->order, cashDeposit(paidOn: '2026-12-04'));
+        $entry = $this->audit->only();
+
+        expect($entry->entity)->toBe(AuditEntity::Payment)
+            ->and($entry->entityId)->toBe(Ids::PAYMENT)
+            ->and($entry->action)->toBe(AuditAction::Created)
+            ->and($entry->subject)->toBe('$1,500.00')
+            ->and($entry->workOrderId)->toBe(Ids::ORDER)
+            ->and(MemoryAuditTrail::changes($entry))->toBe([
+                'amount' => [null, '1500.00'],
+                'paidOn' => [null, '2026-12-04'],
+                'method' => [null, 'cash'],
+                'isDeposit' => [null, 'true'],
+                'invoiced' => [null, 'false'],
+            ]);
+    });
+
+    it('anota solo los campos que cambió la corrección', function () {
+        $this->record->handle($this->order, cashDeposit());
+        $this->patch->handle($this->id, 1, ['method' => 'transfer', 'invoiced' => true, 'invoiceNumber' => 'F-88']);
+
+        expect($this->audit->entries)->toHaveCount(2)
+            ->and($this->audit->entries[1]->action)->toBe(AuditAction::Updated)
+            ->and(MemoryAuditTrail::changes($this->audit->entries[1]))->toBe([
+                'method' => ['cash', 'transfer'],
+                'invoiced' => ['false', 'true'],
+                'invoiceNumber' => [null, 'F-88'],
+            ]);
+    });
+
+    it('no anota una corrección que no cambia nada', function () {
+        $this->record->handle($this->order, cashDeposit());
+        $this->patch->handle($this->id, 1, ['method' => 'cash']);
+
+        expect($this->audit->entries)->toHaveCount(1);
+    });
+
+    it('anota la cancelación con su motivo', function () {
+        $this->record->handle($this->order, cashDeposit());
+        $this->cancel->handle($this->id, 1, 'Se capturó dos veces');
+
+        expect($this->audit->entries[1]->action)->toBe(AuditAction::Cancelled)
+            ->and(MemoryAuditTrail::changes($this->audit->entries[1]))->toBe(['reason' => [null, 'Se capturó dos veces']]);
+    });
+
+    it('no anota nada si el pago no pasa la validación', function () {
+        expect(fn () => $this->record->handle($this->order, cashDeposit(amount: '0')))->toThrow(InvalidInput::class)
+            ->and($this->audit->entries)->toBe([]);
+    });
 });

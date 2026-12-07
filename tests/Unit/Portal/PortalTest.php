@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Tests\Support\FixedClock;
 use Tests\Support\Ids;
+use Tests\Support\MemoryAuditTrail;
 use Tests\Support\RecordingTransactionRunner;
 use Tests\Support\SequentialIdGenerator;
 use Workshop\Portal\Application\CreatePortalLink;
@@ -22,6 +23,9 @@ use Workshop\Portal\Domain\PortalLinkRepository;
 use Workshop\Portal\Domain\PortalToken;
 use Workshop\Quotes\Domain\DecisionEvidence;
 use Workshop\Quotes\Domain\QuoteId;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
+use Workshop\Shared\Application\AuditEntry;
 use Workshop\WorkOrders\Domain\WorkOrderId;
 
 final class MemoryPortalLinks implements PortalLinkRepository
@@ -137,11 +141,13 @@ describe('PortalLink', function () {
 describe('CreatePortalLink', function () {
     it('comparte el trabajo y guarda el link en una sola transacción; devuelve el token', function () {
         $transaction = new RecordingTransactionRunner;
-        $create = new CreatePortalLink($this->links, $this->jobs, new SequentialIdGenerator(Ids::MISSING), $this->clock, $transaction);
+        $audit = new MemoryAuditTrail;
+        $create = new CreatePortalLink($this->links, $this->jobs, new SequentialIdGenerator(Ids::MISSING), $this->clock, $transaction, $audit);
 
         $created = $create->handle($this->job);
 
         expect($transaction->runs)->toBe(1)
+            ->and($audit->only())->toEqual(new AuditEntry(AuditEntity::PortalLink, Ids::MISSING, AuditAction::Created, quoteId: Ids::QUOTE))
             ->and($this->jobs->shared)->toBe([$this->job])
             ->and($created->id->toString())->toBe(Ids::MISSING)
             ->and($this->links->find($created->id)?->tokenHash())->toBe($created->token->hash())
@@ -149,7 +155,7 @@ describe('CreatePortalLink', function () {
     });
 
     it('rechaza un trabajo cerrado hace más de 30 días: el link nacería vencido', function () {
-        $create = new CreatePortalLink($this->links, $this->jobs, new SequentialIdGenerator(Ids::MISSING), $this->clock, new RecordingTransactionRunner);
+        $create = new CreatePortalLink($this->links, $this->jobs, new SequentialIdGenerator(Ids::MISSING), $this->clock, new RecordingTransactionRunner, new MemoryAuditTrail);
 
         // Desde el reloj, en su zona: cerrado hace 30 días justos vence ahora;
         // un minuto después, todavía sirve.
@@ -198,13 +204,15 @@ describe('PortalAccess', function () {
 });
 
 describe('RevokePortalLink', function () {
-    it('revoca con la hora del reloj; un link que no existe es 404', function () {
+    it('revoca con la hora del reloj y lo anota; un link que no existe es 404', function () {
         $link = storedLink(PortalToken::generate());
-        $revoke = new RevokePortalLink($this->links, $this->clock);
+        $audit = new MemoryAuditTrail;
+        $revoke = new RevokePortalLink($this->links, $this->clock, new RecordingTransactionRunner, $audit);
 
         $revoke->handle($link->id());
 
         expect($link->revokedAt())->toEqual($this->clock->now())
+            ->and($audit->only())->toEqual(new AuditEntry(AuditEntity::PortalLink, Ids::MISSING, AuditAction::Revoked, quoteId: Ids::QUOTE))
             ->and(fn () => $revoke->handle(PortalLinkId::fromString(Ids::QUOTE)))->toThrow(PortalLinkNotFound::class);
     });
 });

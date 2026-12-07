@@ -6,6 +6,9 @@ namespace Workshop\WorkOrders\Application;
 
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\VehicleId;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
 use Workshop\Shared\Application\IdGenerator;
@@ -29,6 +32,7 @@ final readonly class RegisterWorkOrder
         private IdGenerator $ids,
         private Clock $clock,
         private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     public function handle(WorkOrderInput $input): WorkOrderId
@@ -54,7 +58,9 @@ final readonly class RegisterWorkOrder
 
         $this->transaction->run(function () use ($id, $ownerId, $vehicleId, $details, $items): void {
             $number = $this->numbers->next($this->clock->today()->year());
-            $this->orders->save(WorkOrder::receive($id, $number, null, $ownerId, $vehicleId, $details, $items, $this->clock->now()));
+            $order = WorkOrder::receive($id, $number, null, $ownerId, $vehicleId, $details, $items, $this->clock->now());
+            $this->orders->save($order);
+            $this->audit->record(WorkOrderAudit::entry($order, AuditAction::Created, AuditChange::initial(WorkOrderAudit::snapshot($order))));
         });
 
         return $id;

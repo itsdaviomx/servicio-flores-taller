@@ -84,8 +84,9 @@ src/                        Namespace Workshop\ — el núcleo, por módulo
 │                           CalendarDate, PhoneNumber, TaxRate (desglose de
 │                           IVA), errores base (VersionConflict…).
 │                           Application: paginación, IdGenerator, Clock,
-│                           TransactionRunner. Infrastructure: Problem Details,
-│                           listados, ETag/If-Match, folios (DocumentSequence),
+│                           TransactionRunner, AuditTrail (bitácora).
+│                           Infrastructure: Problem Details, listados,
+│                           ETag/If-Match, folios (DocumentSequence),
 │                           validación de partidas (LineItemRules),
 │                           middleware (correlation id, cabeceras, JSON).
 ├── Customers/              Clientes y vehículos
@@ -95,7 +96,8 @@ src/                        Namespace Workshop\ — el núcleo, por módulo
 ├── Collaborators/          Colaboradores y asignaciones
 ├── Payments/               Pagos, saldos, export para la contadora
 ├── Photos/                 Fotos de órdenes y cotizaciones
-└── Portal/                 Links y vista pública del cliente
+├── Portal/                 Links y vista pública del cliente
+└── Audit/                  Bitácora: guarda y consulta (el puerto es de Shared)
 
 Cada módulo:
 ├── Domain/                 PHP puro: entidades, value objects, enums de estado,
@@ -220,6 +222,16 @@ flowchart LR
   regla "se decide una vez, sobre la versión que se vio" es la misma en
   persona y desde el celular. El vencimiento del link no se guarda: se
   calcula de cuándo se cerró el trabajo.
+- **La bitácora es un puerto de `Shared`** (`AuditTrail`), no eventos ni
+  observers de Eloquent. Cada caso de uso que mueve dinero o decide algo
+  arma su renglón (qué cambió, antes y después, de qué orden o cotización)
+  y lo anota dentro de su misma transacción: si la bitácora falla, el
+  cambio no queda, y no hay forma de cambiar un precio sin dejar rastro. El
+  adaptador (módulo `Audit`) pone lo que el caso de uso no sabe: quién (el
+  usuario, o el cliente si la petición llegó por el portal), el
+  `X-Correlation-Id` y la hora. Se anota lo que importa al dinero y a las
+  decisiones, no cada campo: notas, fechas y etapas no van (las etapas
+  tienen su historial). La consulta (`GET /audit-logs`) es de solo lectura.
 - **El IVA se desglosa al reportar, no al guardar.** Los importes se guardan
   con IVA incluido; `TaxRate` (dominio de `Shared`, tasa de `TAX_RATE`)
   separa base e IVA de cada pago en enteros, sin flotantes, y los totales
@@ -353,14 +365,21 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   número del cliente, con el mensaje escrito) y "Copiar"; abajo, cada link
   con cuándo se abrió por última vez, su estado y "Revocar". Una cotización
   sin partidas, rechazada o vencida no deja generar.
+- **Bitácora:** "Cambios" al final del detalle de la orden y de la
+  cotización (sus pagos, precios, colaboradores, links y fotos), y la
+  pantalla Bitácora con filtros por tipo y fechas. Cada renglón dice qué
+  pasó, quién y cuándo, y los campos con antes → después en palabras del
+  taller ("Forma de pago: Efectivo → Transferencia"); las partidas, antes y
+  ahora una debajo de otra. Cualquier cambio que se guarde vuelve a pedir la
+  bitácora (un `onSuccess` global en la caché de mutaciones).
 - **Según el ancho del contenido**, no de la pantalla (container queries):
   en el iPad vertical la barra lateral deja poco espacio, así que las
   partidas y los pagos del mes se ven como tarjetas y la búsqueda va arriba
   de los filtros; en horizontal, como tabla y en una sola fila.
 - **Navegación:** barra lateral en iPad y computadora; en el celular, menú
   inferior con cinco secciones ("Maestros" son los colaboradores). Lo que no
-  cabe ahí (el catálogo, los pagos del mes) se abre desde el final de
-  Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven sus
+  cabe ahí (el catálogo, los pagos del mes, la bitácora) se abre desde el
+  final de Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven sus
   cotizaciones recientes.
 
 ### Portal (`resources/js/portal`)

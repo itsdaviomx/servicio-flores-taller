@@ -10,9 +10,12 @@ use Workshop\Collaborators\Domain\AssignmentId;
 use Workshop\Collaborators\Domain\AssignmentRepository;
 use Workshop\Collaborators\Domain\CollaboratorId;
 use Workshop\Collaborators\Domain\VehicleLocation;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
 use Workshop\Shared\Application\IdGenerator;
+use Workshop\Shared\Application\TransactionRunner;
 use Workshop\WorkOrders\Domain\WorkOrderId;
 use Workshop\WorkOrders\Domain\WorkOrderNotFound;
 
@@ -29,6 +32,8 @@ final readonly class AssignWork
         private AssignmentGuards $guards,
         private IdGenerator $ids,
         private Clock $clock,
+        private TransactionRunner $transaction,
+        private AssignmentAudit $audit,
     ) {}
 
     public function handle(WorkOrderId $orderId, AssignmentInput $input): AssignmentId
@@ -55,7 +60,12 @@ final readonly class AssignWork
         }
 
         $id = AssignmentId::fromString($this->ids->next());
-        $this->assignments->save(Assignment::send($id, $orderId, $details, $today));
+        $assignment = Assignment::send($id, $orderId, $details, $today);
+
+        $this->transaction->run(function () use ($assignment): void {
+            $this->assignments->save($assignment);
+            $this->audit->record($assignment, AuditAction::Created, AuditChange::initial($this->audit->snapshot($assignment)));
+        });
 
         return $id;
     }

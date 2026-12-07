@@ -10,6 +10,7 @@ import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
+import { AuditSection } from '../audit/AuditEntries';
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
 import { PhotosSection } from '../photos/PhotosSection';
@@ -136,6 +137,8 @@ function QuoteDetail({ quote, onReload }: { quote: Quote; onReload: () => void }
                 />
 
                 <CustomerResponse quote={quote} onReload={onReload} />
+
+                <AuditSection owner={{ type: 'quote', id: quote.id }} />
 
                 {quote.status === 'draft' && (
                     <div className="border-t border-slate-200 pt-6">

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Tests\Support\Ids;
 use Tests\Support\InMemoryCustomerRepository;
 use Tests\Support\InMemoryVehicleRepository;
+use Tests\Support\MemoryAuditTrail;
 use Tests\Support\RecordingTransactionRunner;
 use Tests\Support\SequentialIdGenerator;
 use Workshop\Customers\Application\CustomerInput;
@@ -20,6 +21,9 @@ use Workshop\Customers\Domain\RecordWasDeleted;
 use Workshop\Customers\Domain\Vehicle;
 use Workshop\Customers\Domain\VehicleDetails;
 use Workshop\Customers\Domain\VehicleId;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
+use Workshop\Shared\Application\AuditEntry;
 use Workshop\Shared\Domain\PhoneNumber;
 
 beforeEach(function () {
@@ -159,10 +163,12 @@ describe('DeleteCustomer', function () {
         $vehicleOf(Ids::JUAN, Ids::JETTA);
         $vehicleOf(Ids::ANA, Ids::AVEO);
         $transaction = new RecordingTransactionRunner;
+        $audit = new MemoryAuditTrail;
 
-        (new DeleteCustomer($this->customers, $this->vehicles, $transaction))->handle(CustomerId::fromString(Ids::JUAN));
+        (new DeleteCustomer($this->customers, $this->vehicles, $transaction, $audit))->handle(CustomerId::fromString(Ids::JUAN));
 
         expect($transaction->runs)->toBe(1)
+            ->and($audit->only())->toEqual(new AuditEntry(AuditEntity::Customer, Ids::JUAN, AuditAction::Deleted, subject: 'Juan Pérez'))
             ->and($this->customers->wasDeleted(CustomerId::fromString(Ids::JUAN)))->toBeTrue()
             ->and($this->vehicles->count())->toBe(1)
             ->and($this->vehicles->stored(Ids::AVEO))->not->toBeNull();
@@ -171,7 +177,7 @@ describe('DeleteCustomer', function () {
     it('avisa si el cliente no existe, sin abrir transacción', function () {
         $transaction = new RecordingTransactionRunner;
 
-        expect(fn () => (new DeleteCustomer($this->customers, $this->vehicles, $transaction))->handle(CustomerId::fromString(Ids::ANA)))
+        expect(fn () => (new DeleteCustomer($this->customers, $this->vehicles, $transaction, new MemoryAuditTrail))->handle(CustomerId::fromString(Ids::ANA)))
             ->toThrow(CustomerNotFound::class)
             ->and($transaction->runs)->toBe(0);
     });

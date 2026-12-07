@@ -8,6 +8,10 @@ use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\CustomerNotFound;
 use Workshop\Customers\Domain\CustomerRepository;
 use Workshop\Customers\Domain\VehicleRepository;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
+use Workshop\Shared\Application\AuditEntry;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\TransactionRunner;
 
 /**
@@ -21,17 +25,17 @@ final readonly class DeleteCustomer
         private CustomerRepository $customers,
         private VehicleRepository $vehicles,
         private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     public function handle(CustomerId $id): void
     {
-        if (! $this->customers->exists($id)) {
-            throw CustomerNotFound::withId($id);
-        }
+        $customer = $this->customers->find($id) ?? throw CustomerNotFound::withId($id);
 
-        $this->transaction->run(function () use ($id): void {
+        $this->transaction->run(function () use ($id, $customer): void {
             $this->vehicles->deleteAllOwnedBy($id);
             $this->customers->delete($id);
+            $this->audit->record(new AuditEntry(AuditEntity::Customer, $id->toString(), AuditAction::Deleted, subject: $customer->details()->name));
         });
     }
 }

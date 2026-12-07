@@ -9,6 +9,7 @@ import { LinkButton } from '@/shared/ui/LinkButton';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states';
 
+import { AuditSection } from '../audit/AuditEntries';
 import { AssignmentsSection } from '../collaborators/AssignmentsSection';
 import { PlateBadge } from '../customers/vehicleParts';
 import { flash, useFlash } from '../flash';
@@ -196,6 +197,8 @@ function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => vo
                 )}
 
                 <StatusHistory orderId={order.id} />
+
+                <AuditSection owner={{ type: 'order', id: order.id }} />
 
                 {!closed && (
                     <div className="border-t border-slate-200 pt-6">

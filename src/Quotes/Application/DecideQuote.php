@@ -11,8 +11,13 @@ use Workshop\Quotes\Domain\QuoteDecision;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteNotFound;
 use Workshop\Quotes\Domain\QuoteRepository;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
+use Workshop\Shared\Application\AuditValue;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
+use Workshop\Shared\Application\TransactionRunner;
 use Workshop\Shared\Domain\InvalidValue;
 
 /**
@@ -24,6 +29,8 @@ final readonly class DecideQuote
     public function __construct(
         private QuoteRepository $quotes,
         private Clock $clock,
+        private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     public function handle(
@@ -52,6 +59,18 @@ final readonly class DecideQuote
         assert($outcome !== null);
 
         $quote->decide($outcome, $channel, $reason, $this->clock->now(), $evidence);
-        $this->quotes->save($quote);
+
+        $this->transaction->run(function () use ($quote, $outcome, $channel, $reason): void {
+            $this->quotes->save($quote);
+            $this->audit->record(QuoteAudit::entry(
+                $quote,
+                $outcome === DecisionOutcome::Accepted ? AuditAction::Accepted : AuditAction::Rejected,
+                AuditChange::initial([
+                    'channel' => $channel->value,
+                    'total' => AuditValue::money($quote->totals()->total),
+                    'reason' => $reason,
+                ]),
+            ));
+        });
     }
 }
