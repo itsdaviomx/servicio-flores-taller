@@ -37,6 +37,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Las SPA del mismo dominio se autentican con la cookie de sesión.
         $middleware->statefulApi();
+        // Laravel redirige por omisión a la ruta `login`, que no existe (el
+        // login es de React): sin esto, abrir la API desde la barra del
+        // navegador daba 500. La API responde 401 de todos modos.
+        $middleware->redirectGuestsTo('/login');
         $middleware->api(append: [RequireJsonBody::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
