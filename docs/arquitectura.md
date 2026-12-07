@@ -114,7 +114,8 @@ Cada módulo:
     └── <Módulo>ServiceProvider  Enlaza puertos con adaptadores y monta las rutas.
 
 app/                        Solo lo que no es del negocio: usuarios, sesión
-                            (login) y comandos de consola.
+                            (login), comandos de consola y lo que la PWA pide
+                            al servidor (manifest, versión del build).
 ```
 
 Ejemplo completo, que sirve de plantilla para los demás módulos:
@@ -388,6 +389,45 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   cabe ahí (el catálogo, los pagos del mes, la bitácora) se abre desde el
   final de Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven sus
   cotizaciones recientes.
+
+### PWA (app interna)
+
+- **Instalable** en el iPad y el celular ("Agregar a pantalla de inicio").
+  El manifest (`/manifest.webmanifest`) lo genera Laravel con
+  `WORKSHOP_NAME` y `WORKSHOP_SHORT_NAME` (el nombre bajo el ícono), así el
+  repo no trae el nombre del taller. El navegador lo pide sin cookies, así
+  que la ruta no abre sesión. El ícono es genérico
+  (`resources/icons/icon.svg`; los PNG de `public/app-icons/` salen de ahí), con
+  una versión `maskable` para Android.
+- **Service worker** (`public/sw.js`, solo con el build de producción):
+  guarda la app, nunca datos. Las páginas van siempre a la red y, sin
+  conexión, se ve `public/offline.html` en vez del error del navegador; los
+  archivos de `/build/assets/` llevan huella en el nombre y se sirven de la
+  caché. La API, la sesión, las fotos y el portal (sus páginas y los
+  archivos que piden) siguen por la red. Trabajar sin internet es la fase
+  1.5.
+- **Un archivo que falta no se guarda.** La ruta general de React no
+  contesta por un archivo (`/build/…` ni nada con extensión): un asset que
+  aún no se sube da `404`, no la app con `200`. El worker además solo guarda
+  un `200` del mismo origen con el tipo que corresponde (`.js` →
+  JavaScript, `.css` → CSS, nunca HTML), y lo vuelve a revisar al leerlo: si
+  encuentra otra cosa, la borra y va a la red. Su caché es opcional: si
+  falla (sin espacio, modo privado), la respuesta de la red se entrega igual.
+  Al activarse solo borra sus propias cachés (`shell-vN`, `assets-vN`) de
+  versiones anteriores.
+- **Versión nueva:** el HTML trae la huella del build publicado
+  (`<meta name="app-version">`, de `public/build/manifest.json`) y cada
+  respuesta de la API, la del servidor (`X-App-Version`). Si difieren, arriba
+  aparece "Hay una versión nueva" con "Actualizar". Recargar lo
+  decide el usuario, para no perder un formulario a medias. En desarrollo
+  (Vite) no hay versión ni aviso.
+- **Sin conexión:** mientras el equipo no tenga red, un aviso arriba dice
+  que para guardar cambios hace falta internet; lo ya abierto se sigue
+  viendo.
+- **iOS:** `apple-touch-icon`, barra de estado blanca (`default`) y márgenes
+  del área segura en los cuatro lados (`viewport-fit=cover`): con el celular
+  en horizontal, la muesca no tapa el menú ni el contenido.
+- El portal del cliente no ofrece instalación ni registra su propio worker.
 
 ### Portal (`resources/js/portal`)
 

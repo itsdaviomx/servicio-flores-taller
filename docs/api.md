@@ -179,6 +179,9 @@ campo:
   subdominio.
 - `X-RateLimit-Limit` / `X-RateLimit-Remaining` en endpoints con límite
   (login y portal); `Retry-After` en el `429`.
+- `X-App-Version` en toda respuesta de la API, errores incluidos: la huella
+  del frontend publicado. La app interna la compara con la suya para avisar
+  que hay una versión nueva. En desarrollo (servidor de Vite) no se manda.
 
 ### Negociación de contenido
 

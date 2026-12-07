@@ -92,6 +92,11 @@ los assets compilados se suben por SFTP y la raíz del subdominio apunta a
 `public/`. `composer.json` fija `config.platform.php = 8.5` para que las
 dependencias coincidan con producción.
 
+Al publicar el frontend, sube `public/build/assets/` **antes** que
+`public/build/manifest.json`: el manifest decide qué archivos pide la página.
+Si se sube primero, durante unos segundos la app pide archivos que todavía
+no existen (responden `404` y se recuperan al terminar la subida).
+
 Tareas programadas: un cron del hosting (cPanel) que corre el scheduler de
 Laravel cada minuto. Hoy solo borra las claves de idempotencia vencidas
 (`idempotency:purge`, diaria).
