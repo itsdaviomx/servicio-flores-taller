@@ -62,9 +62,9 @@ con fronteras estrictas. Microservicios no aplican aquí:
 
 - El hosting compartido no corre varios servicios, contenedores ni procesos
   permanentes.
-- Convertir una cotización en orden y registrar el anticipo es **una sola
-  transacción**; repartida entre servicios exigiría sagas y consistencia
-  eventual para un sistema de un usuario.
+- Convertir una cotización en orden guarda la recepción, las partidas y su
+  registro de bitácora en una transacción. El anticipo es opcional y se
+  registra después, desde la orden, en su propia transacción.
 - Cada servicio extra es otro despliegue, otra base y otra red que puede
   fallar, sin beneficio de escala.
 
