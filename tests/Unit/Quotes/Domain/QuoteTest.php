@@ -57,7 +57,7 @@ function draftQuote(array $items = [], ?QuoteTerms $terms = null): Quote
 }
 
 /** @param  list<QuoteItem>  $items */
-function quoteIn(QuoteStatus $status, array $items = []): Quote
+function quoteIn(QuoteStatus $status, array $items = [], ?QuoteTerms $terms = null): Quote
 {
     return Quote::restore(
         QuoteId::fromString(Ids::QUOTE),
@@ -65,7 +65,7 @@ function quoteIn(QuoteStatus $status, array $items = []): Quote
         CustomerId::fromString(Ids::JUAN),
         VehicleId::fromString(Ids::VERSA),
         $status,
-        terms(),
+        $terms ?? terms(),
         $items,
         3,
     );
@@ -205,11 +205,14 @@ describe('ciclo de la cotización', function () {
 });
 
 describe('decisión del cliente', function () {
-    beforeEach(fn () => $this->at = new DateTimeImmutable('2026-12-05 10:30:00'));
+    beforeEach(function () {
+        $this->at = new DateTimeImmutable('2026-12-05 10:30:00');
+        $this->today = CalendarDate::fromString('2026-12-05');
+    });
 
     it('al aceptar queda la evidencia de la versión que vio', function (QuoteStatus $status) {
         $quote = quoteIn($status, [item('100')]);
-        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at);
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at, $this->today);
 
         expect($quote->status())->toBe(QuoteStatus::Accepted)
             ->and($quote->newDecision())->toEqual(new QuoteDecision(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, 3, $this->at));
@@ -217,20 +220,20 @@ describe('decisión del cliente', function () {
 
     it('al rechazar guarda el motivo; sin partidas también se puede rechazar', function () {
         $quote = quoteIn(QuoteStatus::Sent);
-        $quote->decide(DecisionOutcome::Rejected, DecisionChannel::InPerson, 'Le pareció caro', $this->at);
+        $quote->decide(DecisionOutcome::Rejected, DecisionChannel::InPerson, 'Le pareció caro', $this->at, $this->today);
 
         expect($quote->status())->toBe(QuoteStatus::Rejected)
             ->and($quote->newDecision()?->reason)->toBe('Le pareció caro');
     });
 
     it('no acepta una cotización sin partidas', function () {
-        expect(fn () => quoteIn(QuoteStatus::Draft)->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at))
+        expect(fn () => quoteIn(QuoteStatus::Draft)->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at, $this->today))
             ->toThrow(QuoteConflict::class, 'Una cotización sin partidas no se puede aceptar.');
     });
 
     it('la decisión es definitiva y una vencida ya no se decide', function (QuoteStatus $status, string $code) {
         try {
-            quoteIn($status, [item('100')])->decide(DecisionOutcome::Rejected, DecisionChannel::InPerson, null, $this->at);
+            quoteIn($status, [item('100')])->decide(DecisionOutcome::Rejected, DecisionChannel::InPerson, null, $this->at, $this->today);
         } catch (QuoteConflict $conflict) {
             expect($conflict->errorCode())->toBe($code);
 
@@ -244,9 +247,41 @@ describe('decisión del cliente', function () {
         [QuoteStatus::Expired, 'QUOTE_LOCKED'],
     ]);
 
+    it('se decide hasta el último día de su vigencia, inclusive', function () {
+        $quote = quoteIn(QuoteStatus::Sent, [item('100')], terms(validUntil: '2026-12-05'));
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::Portal, null, $this->at, $this->today);
+
+        expect($quote->status())->toBe(QuoteStatus::Accepted);
+    });
+
+    it('pasada la vigencia ya no se acepta ni se rechaza, aunque siga como enviada', function (QuoteStatus $status, DecisionOutcome $outcome) {
+        $quote = quoteIn($status, [item('100')], terms(validUntil: '2026-12-04'));
+
+        try {
+            $quote->decide($outcome, DecisionChannel::Portal, null, $this->at, $this->today);
+        } catch (QuoteConflict $conflict) {
+            expect($conflict->errorCode())->toBe('QUOTE_LOCKED')
+                ->and($conflict->getMessage())->toBe('La cotización venció el 04/12/2026; ya no se puede aceptar ni rechazar.')
+                ->and($quote->status())->toBe($status)
+                ->and($quote->newDecision())->toBeNull();
+
+            return;
+        }
+
+        throw new LogicException('Se esperaba QuoteConflict.');
+    })->with([QuoteStatus::Draft, QuoteStatus::Sent])->with([DecisionOutcome::Accepted, DecisionOutcome::Rejected]);
+
+    it('con la vigencia extendida se vuelve a poder decidir', function () {
+        $quote = quoteIn(QuoteStatus::Sent, [item('100')], terms(validUntil: '2026-12-04'));
+        $quote->changeTerms(terms(validUntil: '2026-12-19'));
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at, $this->today);
+
+        expect($quote->status())->toBe(QuoteStatus::Accepted);
+    });
+
     it('una cotización ya decidida no cambia', function () {
         $quote = quoteIn(QuoteStatus::Draft, [item('100')]);
-        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at);
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::InPerson, null, $this->at, $this->today);
 
         expect(fn () => $quote->replaceItems([item('1')]))->toThrow(QuoteConflict::class, 'La cotización ya está aceptada; no se puede cambiar.');
     });
@@ -267,7 +302,10 @@ describe('decisión del cliente', function () {
 });
 
 describe('envío al cliente', function () {
-    beforeEach(fn () => $this->at = new DateTimeImmutable('2026-12-05 10:30:00'));
+    beforeEach(function () {
+        $this->at = new DateTimeImmutable('2026-12-05 10:30:00');
+        $this->today = CalendarDate::fromString('2026-12-05');
+    });
 
     it('un borrador pasa a enviada y anota cuándo', function () {
         $quote = quoteIn(QuoteStatus::Draft, [item('100')]);
@@ -293,7 +331,7 @@ describe('envío al cliente', function () {
     it('la decisión desde el portal guarda la IP y el navegador, recortados a sus columnas', function () {
         $quote = quoteIn(QuoteStatus::Sent, [item('100')]);
         $evidence = new DecisionEvidence(' 203.0.113.7 ', str_repeat('M', 300));
-        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::Portal, null, $this->at, $evidence);
+        $quote->decide(DecisionOutcome::Accepted, DecisionChannel::Portal, null, $this->at, $this->today, $evidence);
 
         expect($quote->newDecision()?->evidence?->ip)->toBe('203.0.113.7')
             ->and(mb_strlen((string) $quote->newDecision()?->evidence?->userAgent))->toBe(255)

@@ -62,4 +62,12 @@ it('llena la base de demostración con cotizaciones válidas y folios en orden',
         expect($quote->items)->not->toBeEmpty()
             ->and((float) $quote->total)->toBeGreaterThan(0);
     });
+
+    // El cliente respondió dentro de la vigencia, y el reloj volvió a donde estaba.
+    $quotes->whereNotNull('decided_at')->each(function (QuoteRecord $quote): void {
+        $answeredOn = $quote->decided_at?->setTimezone(config()->string('workshop.timezone'))->toDateString();
+
+        expect($answeredOn >= $quote->issued_on && $answeredOn <= $quote->valid_until)->toBeTrue();
+    });
+    expect(now()->toDateTimeString())->toBe('2026-12-04 18:00:00');
 });

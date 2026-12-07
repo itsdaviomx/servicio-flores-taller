@@ -21,8 +21,9 @@ use Workshop\Shared\Application\TransactionRunner;
 use Workshop\Shared\Domain\InvalidValue;
 
 /**
- * El cliente acepta o rechaza la versión que vio (If-Match). Queda la
- * evidencia (versión, canal, motivo, fecha) y la cotización ya no cambia.
+ * El cliente acepta o rechaza la versión que vio (If-Match), dentro de la
+ * vigencia (con la fecha del taller). Queda la evidencia (versión, canal,
+ * motivo, fecha) y la cotización ya no cambia.
  */
 final readonly class DecideQuote
 {
@@ -42,7 +43,8 @@ final readonly class DecideQuote
     ): void {
         $quote = $this->quotes->find($id) ?? throw QuoteNotFound::withId($id);
         $quote->ensureVersion($expectedVersion);
-        $quote->ensureDecidable();
+        $today = $this->clock->today();
+        $quote->ensureDecidable($today);
 
         $fields = new FieldParser;
         $outcome = $fields->parse('decision', fn (): DecisionOutcome => DecisionOutcome::fromInput($input->decision));
@@ -58,7 +60,7 @@ final readonly class DecideQuote
         $fields->throwIfInvalid();
         assert($outcome !== null);
 
-        $quote->decide($outcome, $channel, $reason, $this->clock->now(), $evidence);
+        $quote->decide($outcome, $channel, $reason, $this->clock->now(), $today, $evidence);
 
         $this->transaction->run(function () use ($quote, $outcome, $channel, $reason): void {
             $this->quotes->save($quote);

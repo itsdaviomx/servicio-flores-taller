@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\User;
+use Closure;
+use DateTimeInterface;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Date;
 use RuntimeException;
 use Workshop\Catalog\Infrastructure\Persistence\ServiceRecord;
 use Workshop\Collaborators\Application\AssignmentInput;
@@ -131,7 +134,9 @@ final class DatabaseSeeder extends Seeder
             };
 
             if ($decision !== null) {
-                $decide->handle($id, 1, $decision, DecisionChannel::InPerson);
+                // Respondió a los pocos días, dentro de la vigencia: después ya no se decide.
+                $answeredAt = $issuedOn->copy()->addDays(random_int(1, 5))->setTime(11, 30)->min();
+                $this->asOf($answeredAt, fn () => $decide->handle($id, 1, $decision, DecisionChannel::InPerson));
             }
 
             if ($decision?->decision === 'accepted') {
@@ -140,6 +145,19 @@ final class DatabaseSeeder extends Seeder
         }
 
         return $accepted;
+    }
+
+    /** Corre la acción con el reloj en ese momento (fecha de la decisión y su bitácora). */
+    private function asOf(DateTimeInterface $moment, Closure $action): void
+    {
+        $previous = Date::getTestNow();
+        Date::setTestNow($moment);
+
+        try {
+            $action();
+        } finally {
+            Date::setTestNow($previous);
+        }
     }
 
     /**
