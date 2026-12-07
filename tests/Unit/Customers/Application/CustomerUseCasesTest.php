@@ -180,7 +180,7 @@ describe('DeleteCustomer', function () {
         $this->vehicles->save(Vehicle::register(VehicleId::fromString(Ids::VERSA), CustomerId::fromString(Ids::JUAN), new VehicleDetails('Nissan', 'Versa')));
         $transaction = new RecordingTransactionRunner;
         $audit = new MemoryAuditTrail;
-        $delete = new DeleteCustomer($this->customers, $this->vehicles, new FakeOpenWorkOrders([Ids::JUAN => $open]), $transaction, $audit);
+        $delete = new DeleteCustomer($this->customers, $this->vehicles, new FakeOpenWorkOrders(customers: [Ids::JUAN => $open]), $transaction, $audit);
 
         try {
             $delete->handle(CustomerId::fromString(Ids::JUAN));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Workshop\WorkOrders\Domain;
 
 use Workshop\Customers\Domain\CustomerId;
+use Workshop\Customers\Domain\VehicleId;
 use Workshop\Quotes\Domain\QuoteId;
 
 /** Puerto de salida: persistencia de órdenes con sus partidas e historial de etapas. */
@@ -20,6 +21,9 @@ interface WorkOrderRepository
      * suyos (la orden conserva al dueño de cuando se abrió).
      */
     public function countOpenForCustomer(CustomerId $customerId): int;
+
+    /** Órdenes abiertas del vehículo. */
+    public function countOpenForVehicle(VehicleId $vehicleId): int;
 
     /**
      * Alta (versión 1) o cambio, con los pasos nuevos del historial. Un

@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use Workshop\Catalog\Domain\ServiceId;
@@ -57,8 +58,7 @@ final readonly class EloquentWorkOrderRepository implements WorkOrderRepository
     {
         $id = $customerId->toString();
 
-        return WorkOrderRecord::query()
-            ->whereIn('status', array_map(fn (WorkOrderStatus $status): string => $status->value, WorkOrderStatus::open()))
+        return $this->open()
             ->where(function (Builder $query) use ($id): void {
                 $query->where('customer_id', $id)->orWhereIn(
                     'vehicle_id',
@@ -66,6 +66,18 @@ final readonly class EloquentWorkOrderRepository implements WorkOrderRepository
                 );
             })
             ->count();
+    }
+
+    public function countOpenForVehicle(VehicleId $vehicleId): int
+    {
+        return $this->open()->where('vehicle_id', $vehicleId->toString())->count();
+    }
+
+    /** @return EloquentBuilder<WorkOrderRecord> */
+    private function open(): EloquentBuilder
+    {
+        return WorkOrderRecord::query()
+            ->whereIn('status', array_map(fn (WorkOrderStatus $status): string => $status->value, WorkOrderStatus::open()));
     }
 
     public function save(WorkOrder $order): void
