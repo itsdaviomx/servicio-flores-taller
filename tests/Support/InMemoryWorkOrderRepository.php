@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use Workshop\Customers\Domain\CustomerId;
+use Workshop\Customers\Domain\VehicleId;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Shared\Domain\VersionConflict;
 use Workshop\WorkOrders\Domain\StatusChange;
@@ -49,6 +50,14 @@ final class InMemoryWorkOrderRepository implements WorkOrderRepository
         return count(array_filter(
             $this->orders,
             fn (WorkOrder $order): bool => $order->customerId()->equals($customerId) && ! $order->status()->isClosed(),
+        ));
+    }
+
+    public function countOpenForVehicle(VehicleId $vehicleId): int
+    {
+        return count(array_filter(
+            $this->orders,
+            fn (WorkOrder $order): bool => $order->vehicleId()->equals($vehicleId) && ! $order->status()->isClosed(),
         ));
     }
 

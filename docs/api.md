@@ -159,6 +159,7 @@ campo:
 | `409` | `ASSIGNMENT_CLOSED` | Corregir, terminar o cancelar una asignación terminada o cancelada |
 | `409` | `COLLABORATOR_HAS_OPEN_ASSIGNMENTS` | Dar de baja a un colaborador con trabajos abiertos |
 | `409` | `CUSTOMER_HAS_OPEN_WORK_ORDERS` | Dar de baja a un cliente con órdenes abiertas, suyas o de sus vehículos |
+| `409` | `VEHICLE_HAS_OPEN_WORK_ORDERS` | Dar de baja un vehículo con órdenes abiertas |
 | `409` | (propio de cada caso) | La operación no aplica en el estado actual (ej. borrar una cotización aceptada, convertir dos veces) |
 | `412` | `PRECONDITION_FAILED` | `If-Match` mal formado o ya no coincide |
 | `413` | `PAYLOAD_TOO_LARGE` | Cuerpo o foto demasiado grande |
@@ -220,7 +221,7 @@ avisa con `Vary: Accept`. Otro `Accept` → `406 NOT_ACCEPTABLE`.
 | `DELETE` | `/customers/{id}` | Baja lógica del cliente **y sus vehículos**, en una transacción. Con órdenes abiertas a su nombre o de alguno de sus vehículos (uno que compró con la orden a nombre del dueño anterior) → `409 CUSTOMER_HAS_OPEN_WORK_ORDERS`, y no se da de baja nada |
 | `GET` | `/vehicles` | Lista con `customerName`. `filter[customerId]`; `q` busca placas y VIN (`tnm-12` encuentra `TNM1234`), marca, modelo y clave de pintura. `sort`: `make`, `year`, `createdAt` (defecto `-createdAt`) |
 | `POST` · `PUT` | `/vehicles` · `/vehicles/{id}` | Alta; el dueño (`customerId`) debe ser un cliente activo |
-| `GET` · `PATCH` · `DELETE` | `/vehicles/{id}` | Detalle, actualización, baja. Cambiar `customerId` transfiere el vehículo con su historial |
+| `GET` · `PATCH` · `DELETE` | `/vehicles/{id}` | Detalle, actualización, baja. Cambiar `customerId` transfiere el vehículo con su historial. Con órdenes abiertas (a nombre de quien sea) la baja → `409 VEHICLE_HAS_OPEN_WORK_ORDERS` |
 
 El servidor normaliza lo que se captura: teléfonos a 10 dígitos (acepta
 `+52`, espacios, guiones y paréntesis), correo en minúsculas, RFC, placas, VIN

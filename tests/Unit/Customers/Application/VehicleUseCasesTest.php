@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Tests\Support\FakeOpenWorkOrders;
 use Tests\Support\Ids;
 use Tests\Support\InMemoryCustomerRepository;
 use Tests\Support\InMemoryVehicleRepository;
@@ -19,6 +20,7 @@ use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\Plate;
 use Workshop\Customers\Domain\RecordWasDeleted;
 use Workshop\Customers\Domain\Vehicle;
+use Workshop\Customers\Domain\VehicleConflict;
 use Workshop\Customers\Domain\VehicleDetails;
 use Workshop\Customers\Domain\VehicleId;
 use Workshop\Customers\Domain\VehicleNotFound;
@@ -147,7 +149,7 @@ describe('DeleteVehicle', function () {
     it('da de baja el vehículo y lo anota en la bitácora con su descripción', function () {
         $audit = new MemoryAuditTrail;
 
-        (new DeleteVehicle($this->vehicles, new RecordingTransactionRunner, $audit))->handle(VehicleId::fromString(Ids::VERSA));
+        (new DeleteVehicle($this->vehicles, new FakeOpenWorkOrders, new RecordingTransactionRunner, $audit))->handle(VehicleId::fromString(Ids::VERSA));
 
         expect($this->vehicles->wasDeleted(VehicleId::fromString(Ids::VERSA)))->toBeTrue()
             ->and($this->vehicles->count())->toBe(0)
@@ -156,7 +158,30 @@ describe('DeleteVehicle', function () {
             ->and($audit->only()->subject)->toStartWith('Nissan Versa 2019 · ');
     });
 
+    it('con órdenes abiertas responde 409 y no lo da de baja', function (int $open, string $message) {
+        $transaction = new RecordingTransactionRunner;
+        $audit = new MemoryAuditTrail;
+        $delete = new DeleteVehicle($this->vehicles, new FakeOpenWorkOrders(vehicles: [Ids::VERSA => $open]), $transaction, $audit);
+
+        try {
+            $delete->handle(VehicleId::fromString(Ids::VERSA));
+        } catch (VehicleConflict $conflict) {
+            expect($conflict->errorCode())->toBe('VEHICLE_HAS_OPEN_WORK_ORDERS')
+                ->and($conflict->getMessage())->toBe($message)
+                ->and($transaction->runs)->toBe(0)
+                ->and($audit->entries)->toBe([])
+                ->and($this->vehicles->wasDeleted(VehicleId::fromString(Ids::VERSA)))->toBeFalse();
+
+            return;
+        }
+
+        throw new LogicException('Se esperaba VehicleConflict.');
+    })->with([
+        'una' => [1, 'Tiene 1 orden abierta: entrégala o cancélala antes de dar de baja el vehículo.'],
+        'varias' => [2, 'Tiene 2 órdenes abiertas: entrégalas o cancélalas antes de dar de baja el vehículo.'],
+    ]);
+
     it('avisa si el vehículo no existe', function () {
-        (new DeleteVehicle($this->vehicles, new RecordingTransactionRunner, new MemoryAuditTrail))->handle(VehicleId::fromString(Ids::MISSING));
+        (new DeleteVehicle($this->vehicles, new FakeOpenWorkOrders, new RecordingTransactionRunner, new MemoryAuditTrail))->handle(VehicleId::fromString(Ids::MISSING));
     })->throws(VehicleNotFound::class);
 });

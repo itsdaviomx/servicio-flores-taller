@@ -188,4 +188,26 @@ describe('DELETE /vehicles/{id}', function () {
         $this->getJson("/api/v1/vehicles/{$vehicle->id}")->assertNotFound();
         $this->getJson('/api/v1/customers/'.Ids::JUAN)->assertJsonPath('data.vehicleCount', 0);
     });
+
+    it('con una orden abierta responde 409 y no lo da de baja; cerrada, sí', function () {
+        $vehicle = VehicleRecord::factory()->create(['customer_id' => Ids::JUAN]);
+        $other = VehicleRecord::factory()->create(['customer_id' => Ids::JUAN]);
+        $order = $this->postJson('/api/v1/work-orders', ['vehicleId' => $vehicle->id], [
+            'Idempotency-Key' => '0193a6fa-0000-7000-8000-000000000001',
+        ])->assertCreated()->json('data.id');
+
+        $this->deleteJson("/api/v1/vehicles/{$vehicle->id}")
+            ->assertConflict()
+            ->assertJsonPath('code', 'VEHICLE_HAS_OPEN_WORK_ORDERS')
+            ->assertJsonPath('detail', 'Tiene 1 orden abierta: entrégala o cancélala antes de dar de baja el vehículo.');
+        $this->assertNotSoftDeleted($vehicle);
+
+        // Las órdenes de otro vehículo del mismo cliente no cuentan.
+        $this->deleteJson("/api/v1/vehicles/{$other->id}")->assertNoContent();
+
+        $this->postJson("/api/v1/work-orders/{$order}/status-changes", ['status' => 'cancelled', 'note' => 'No dejó el carro'], ['If-Match' => '"v1"'])
+            ->assertOk();
+
+        $this->deleteJson("/api/v1/vehicles/{$vehicle->id}")->assertNoContent();
+    });
 });
