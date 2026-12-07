@@ -1,0 +1,186 @@
+# Despliegue
+
+Producción es un hosting compartido con cPanel (HostGator) **sin SSH**: no hay
+terminal ni SFTP. Por eso el release se arma en local, se sube por FTP con
+TLS y un cron del servidor termina el despliegue: migra la base y saca la app
+de mantenimiento.
+
+Lo que se comprobó en el hosting (diciembre de 2026):
+
+- PHP 8.5 disponible, asignable solo al subdominio. Los límites que trae en
+  otras versiones (512 MB de memoria y 64 MB por subida) alcanzan para las fotos.
+- MySQL 8.0. CI prueba contra esa versión (`compose.yaml` usa 8.4 en local).
+- Certificado comodín para el dominio y «Force HTTPS Redirect» por dominio.
+- FTP con TLS. El certificado es de `*.hostgator.mx`, así que hay que
+  conectarse con el nombre del servidor, no con el dominio.
+- Cron cada minuto, con PHP por versión (`/usr/local/bin/ea-php85`).
+- Sin respaldos automáticos a la vista: los respaldos son tarea nuestra.
+
+## Cómo funciona
+
+1. [`scripts/deploy/build.sh`](../scripts/deploy/build.sh) arma
+   `.deploy/release`. Toma el commit (con `git archive`, sin tu `.env` ni
+   `public/hot`), instala `vendor` sin dependencias de desarrollo con el PHP
+   8.5 del contenedor y compila el frontend. Los archivos que no cambiaron
+   conservan la fecha del release anterior para que la subida mande solo lo
+   nuevo.
+2. [`scripts/deploy/upload.sh`](../scripts/deploy/upload.sh) sube con
+   `lftp`, en este orden:
+   1. `storage/framework/down`: desde ahí la app responde `503`.
+   2. El código. Lo que ya no está en el release se borra del servidor.
+   3. `public/`, sin borrar los assets anteriores (una pestaña abierta todavía
+      los pide). `public/build/manifest.json` va después de los assets.
+   4. `RELEASE`, al final.
+3. El cron corre `php artisan deploy:finish` cada minuto
+   ([comando](../app/Console/Commands/FinishDeployment.php)). Si el `RELEASE`
+   es nuevo, revisa que PHP tenga `pdo_mysql`, `mbstring`, `fileinfo` y `gd`
+   con WebP, migra y quita el mantenimiento. Si algo falla, la app se queda en
+   mantenimiento, el motivo queda en `storage/app/deploy/failed` y ese release
+   no se reintenta.
+4. El script espera hasta 3 minutos a que la API responda con el frontend
+   nuevo (`X-App-Version`).
+
+La subida nunca toca `.env` ni lo que hay en `storage/` (fotos, logs,
+sesiones); de `storage/` solo crea las carpetas que falten.
+
+## Primera vez
+
+En cPanel:
+
+1. **Subdominio.** Dominios → Crear un dominio nuevo: `taller.example.com`,
+   sin compartir la raíz con el dominio principal, y con raíz
+   `taller/public`. La app queda en `~/taller`, fuera de `public_html` y de la
+   carpeta del sitio, así que `.env`, `vendor/` y las fotos no tienen URL.
+2. **PHP.** Administrador MultiPHP → el subdominio → PHP 8.5 (`ea-php85`).
+   Los demás dominios se quedan como están.
+3. **HTTPS.** Dominios → activa «Force HTTPS Redirect» en el subdominio. La
+   app manda HSTS en las respuestas por HTTPS.
+4. **Base de datos.** Database Wizard: una base y un usuario con todos los
+   privilegios sobre esa base. cPanel les antepone el usuario de la cuenta
+   (`cuenta_taller`). Guarda la contraseña en tu gestor de contraseñas.
+5. **`.env`.** Llena la [plantilla](#plantilla-de-env) y súbela como
+   `taller/.env` desde el Administrador de archivos, con permisos `600`.
+
+En tu equipo:
+
+6. **`.env.deploy`**, en la raíz del proyecto (Git lo ignora). No lleva la
+   contraseña: `lftp` la pide en cada subida.
+
+   ```bash
+   # Nombre del servidor (cPanel → Información del servidor) + .hostgator.mx
+   FTP_HOST=sh00000.hostgator.mx
+   FTP_USER=cuenta
+   FTP_DIR=taller
+   APP_URL=https://taller.example.com
+   ```
+
+7. **Primera subida.** Necesita `lftp` (`brew install lftp`) y el contenedor
+   `app` corriendo. Sube unos 8,000 archivos y tarda unos minutos; la app
+   queda en mantenimiento hasta que exista el cron del paso siguiente.
+
+   ```bash
+   scripts/deploy/build.sh
+   scripts/deploy/upload.sh
+   ```
+
+De nuevo en cPanel:
+
+8. **Cron.** Trabajos de cron → «Una vez por minuto», dos trabajos. La ruta
+   es la de «Directorio principal» en cPanel.
+
+   ```bash
+   cd /home/cuenta/taller && /usr/local/bin/ea-php85 artisan deploy:finish >/dev/null 2>&1
+   cd /home/cuenta/taller && /usr/local/bin/ea-php85 artisan schedule:run >/dev/null 2>&1
+   ```
+
+   Al minuto corren las migraciones y la app sale de mantenimiento.
+
+9. **Primer usuario.** En tu equipo, el comando pide nombre, correo y
+   contraseña, y en lugar de crear el usuario imprime el `INSERT` con la
+   contraseña ya cifrada. Pégalo en phpMyAdmin → la base del taller → SQL.
+
+   ```bash
+   docker compose exec app php artisan user:create --sql
+   ```
+
+10. **Comprobar.** Entra al subdominio por `http://` (debe pasar a
+    `https://`), inicia sesión, sube una foto tomada con la tablet y abre un
+    link del portal en el celular.
+
+## Plantilla de `.env`
+
+```bash
+APP_NAME="Taller"
+APP_ENV=production
+# docker compose exec app php artisan key:generate --show
+APP_KEY=
+APP_DEBUG=false
+APP_URL=https://taller.example.com
+APP_LOCALE=es
+APP_FALLBACK_LOCALE=en
+
+LOG_CHANNEL=stack
+LOG_STACK=daily
+LOG_LEVEL=warning
+
+DB_CONNECTION=mysql
+DB_HOST=localhost
+DB_PORT=3306
+DB_DATABASE=cuenta_taller
+DB_USERNAME=cuenta_taller
+DB_PASSWORD=
+
+SESSION_DRIVER=database
+SESSION_LIFETIME=120
+SESSION_SECURE_COOKIE=true
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+FILESYSTEM_DISK=local
+MAIL_MAILER=log
+
+TAX_RATE=0.16
+WORKSHOP_TIMEZONE=America/Mexico_City
+WORKSHOP_NAME=
+WORKSHOP_SHORT_NAME=
+WORKSHOP_PHONE=
+```
+
+## Cada despliegue
+
+```bash
+scripts/deploy/build.sh
+scripts/deploy/upload.sh --dry-run
+scripts/deploy/upload.sh
+```
+
+- `--dry-run` muestra qué subiría y qué borraría, sin tocar nada (necesita
+  que ya exista la carpeta: no sirve antes de la primera subida).
+- `build.sh` exige el árbol limpio: el release sale del commit. Con una
+  etiqueta o commit (`scripts/deploy/build.sh v1.2.0`) arma esa versión; así
+  se vuelve a una anterior. Las migraciones no se revierten solas: si la
+  versión nueva cambió la base, revisa antes de volver.
+- Mientras sube, la app responde `503` (mantenimiento) y la app del iPad
+  muestra el error. Conviene desplegar fuera del horario del taller.
+
+## Si algo falla
+
+- **Sigue en mantenimiento.** En el Administrador de archivos,
+  `taller/storage/app/deploy/failed` dice el motivo, y `taller/storage/logs/`
+  tiene el detalle. Corrige, haz commit y despliega otra vez: un release nuevo
+  sí se intenta.
+- **Se cortó la subida.** Vuelve a correr `upload.sh`: manda lo que faltó y
+  la app sigue en mantenimiento mientras tanto.
+- **Quitar el mantenimiento a mano.** Borra `taller/storage/framework/down`
+  en el Administrador de archivos.
+- **Cambiaste el `.env`.** Se lee en cada petición (no hay caché de
+  configuración): no hace falta desplegar.
+
+## Ensayo en local
+
+`DEPLOY_TARGET` sube a una carpeta en lugar del FTP. Con un Apache con PHP 8.5
+apuntando a esa carpeta (`public/` como raíz), un `.env` y una base MySQL 8.0,
+`php artisan deploy:finish` hace lo mismo que el cron.
+
+```bash
+DEPLOY_TARGET=file:///ruta/al/ensayo scripts/deploy/upload.sh
+```
