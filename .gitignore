@@ -3,10 +3,12 @@
 .env
 .env.backup
 .env.production
+.env.deploy
 .phpactor.json
 .phpunit.result.cache
 /.agents/
 /.codex
+/.deploy/
 /.cursor/
 /.idea
 /.nova
@@ -19,6 +21,7 @@
 /public/fonts-manifest.dev.json
 /public/hot
 /public/storage
+/RELEASE
 /reports
 /storage/*.key
 /storage/pail

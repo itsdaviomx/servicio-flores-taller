@@ -6,7 +6,7 @@ Sistema de gestión para un taller de hojalatería y pintura: clientes y sus
 vehículos, cotizaciones, órdenes de trabajo, colaboradores externos, cobros y
 un portal donde el cliente sigue su vehículo y acepta o rechaza la cotización.
 
-**Stack:** PHP 8.5 · Laravel 13 · MySQL 8.4 · React 19 · TypeScript ·
+**Stack:** PHP 8.5 · Laravel 13 · MySQL 8.0 · React 19 · TypeScript ·
 Tailwind CSS 4 · Vite · Pest · Larastan · Docker.
 
 > En desarrollo. El flujo en línea está disponible en el entorno local. La
@@ -52,7 +52,7 @@ docker compose exec app php artisan migrate
 | Servicio | Qué es | Dirección |
 |---|---|---|
 | `app` | PHP 8.5 + Apache con `.htaccess`, igual que el hosting | http://localhost:8000 (portal: `/portal`) |
-| `mysql` | MySQL 8.4 con la base `taller` y la de pruebas `taller_testing` | `127.0.0.1:3307` |
+| `mysql` | MySQL 8.4 con la base `taller` y la de pruebas `taller_testing` (producción y CI usan 8.0) | `127.0.0.1:3307` |
 | `vite` | Servidor de desarrollo de React con recarga en caliente | http://localhost:5173 |
 
 Los puertos solo escuchan en `127.0.0.1`. `docker compose down` detiene todo;
@@ -80,7 +80,7 @@ requests hacia `main` y `develop`:
 
 | Job | Qué revisa |
 |---|---|
-| Backend | `composer validate`, `composer audit`, Pint, Larastan (nivel máximo) y todas las pruebas contra **MySQL 8.4**, como producción. Sube el reporte JUnit. |
+| Backend | `composer validate`, `composer audit`, Pint, Larastan (nivel máximo) y todas las pruebas contra **MySQL 8.0**, como producción. Sube el reporte JUnit. |
 | Frontend | `npm audit`, TypeScript estricto y build de Vite con Node 24. |
 
 Permisos de solo lectura, una corrida nueva cancela la anterior de la misma
@@ -88,20 +88,19 @@ rama, y las acciones de terceros van fijadas a un commit.
 
 ## Despliegue
 
-Producción es hosting compartido (PHP 8.5 + MySQL), sin Docker: el código y
-los assets compilados se suben por SFTP y la raíz del subdominio apunta a
-`public/`. `composer.json` fija `config.platform.php = 8.5` para que las
-dependencias coincidan con producción.
-
-Al publicar el frontend, sube `public/build/assets/` **antes** que
-`public/build/manifest.json`: el manifest decide qué archivos pide la página.
-Si se sube primero, durante unos segundos la app pide archivos que todavía
-no existen (responden `404` y se recuperan al terminar la subida).
-
-Tareas programadas: un cron del hosting (cPanel) que corre el scheduler de
-Laravel cada minuto. Hoy solo borra las claves de idempotencia vencidas
-(`idempotency:purge`, diaria).
+Producción es hosting compartido con cPanel (PHP 8.5 + MySQL 8.0), sin
+Docker y **sin SSH**. El release se arma en local (`vendor` sin dependencias
+de desarrollo y el frontend compilado) y se sube por FTP con TLS; la raíz del
+subdominio apunta a `public/`. Un cron del hosting corre `deploy:finish` cada
+minuto: al ver un release nuevo, migra y saca la app del mantenimiento en que
+la dejó la subida.
 
 ```bash
-* * * * * cd /ruta/al/taller && php artisan schedule:run >> /dev/null 2>&1
+scripts/deploy/build.sh
+scripts/deploy/upload.sh
 ```
+
+La primera instalación, la plantilla del `.env` de producción y qué hacer si
+algo falla están en la [guía de despliegue](docs/despliegue.md).
+`composer.json` fija `config.platform.php = 8.5` para que las dependencias
+coincidan con producción.

@@ -22,7 +22,7 @@ capas, CI, Git Flow), adaptadas a Laravel y a hosting compartido.
 | Capa | Elección |
 |---|---|
 | Backend | **Laravel 13** (requiere PHP ≥ 8.3; producción en 8.5) |
-| Base de datos | MySQL 8 / MariaDB (la del hosting), `utf8mb4` |
+| Base de datos | MySQL 8.0 (la del hosting), `utf8mb4` |
 | Autenticación interna | Laravel Sanctum, modo SPA: cookie de sesión `HttpOnly` + CSRF, mismo dominio |
 | Portal del cliente | Link con token en el fragmento (`/portal#token`) → sesión de Laravel acotada a ese trabajo |
 | Frontend | React 19 + TypeScript + Tailwind 4 (Vite), servido por Laravel desde el mismo dominio |
@@ -30,7 +30,7 @@ capas, CI, Git Flow), adaptadas a Laravel y a hosting compartido.
 | Pruebas | Pest (unitarias, de contrato HTTP y de integración con MySQL) |
 | Calidad | Laravel Pint (estilo), Larastan/PHPStan (análisis estático), `composer audit`, `npm audit` |
 | CI | GitHub Actions con MySQL desechable |
-| Despliegue | Build en CI o local → SFTP/rsync al hosting; raíz del subdominio = `public/` |
+| Despliegue | Build local → FTP con TLS (el hosting no tiene SSH); un cron migra al ver el release nuevo. Raíz del subdominio = `public/` ([guía](despliegue.md)) |
 
 `composer.json` fija `config.platform.php = 8.5` para que las dependencias se
 resuelvan para producción aunque el equipo local tenga una versión más nueva.
@@ -546,8 +546,10 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 - **Conventional Commits**, commits atómicos.
 - **CI** en cada push y PR: Pint, Larastan, `composer audit`, pruebas contra
   MySQL desechable con las migraciones reales, build del frontend.
-- **CD** (si el hosting permite SSH): al etiquetar una versión, CI construye y
-  sube por rsync, corre `php artisan migrate --force` y limpia cachés.
+- **Despliegue** sin SSH ([guía](despliegue.md)): `scripts/deploy/build.sh`
+  arma el release en local y `scripts/deploy/upload.sh` lo sube por FTP con
+  TLS, con la app en mantenimiento. El cron de `deploy:finish` migra y la saca
+  de mantenimiento. Sin SSH no hay CD desde CI.
 - **README** con decisiones y limitaciones, como en `employee-service`.
 
 ## Fases
@@ -560,5 +562,6 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 
 ## Pendiente
 
-- Si el hosting tiene **SSH** (migraciones y CD automático).
+- Respaldos de MySQL y de las fotos fuera del hosting: no trae respaldos
+  automáticos a la vista.
 - SMTP del hosting para los correos de aceptación/rechazo.

@@ -17,14 +17,15 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (PHP 8.5 · MySQL 8.4)
+    name: Backend (PHP 8.5 · MySQL 8.0)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
-    # Same engine and version as production (and as compose.yaml).
+    # Same engine and version as production (the shared hosting runs MySQL 8.0).
+    # compose.yaml keeps 8.4 for local development.
     services:
       mysql:
-        image: mysql:8.4
+        image: mysql:8.0
         env:
           MYSQL_DATABASE: taller_testing
           MYSQL_USER: taller

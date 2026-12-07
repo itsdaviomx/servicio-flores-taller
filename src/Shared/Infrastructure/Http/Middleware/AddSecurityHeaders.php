@@ -25,6 +25,13 @@ final class AddSecurityHeaders
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
         $response->headers->set('Permissions-Policy', 'camera=(self), geolocation=(), microphone=()');
 
+        // Solo por HTTPS: el navegador recuerda un año que el subdominio no
+        // se abre por http. La redirección de http la hace el hosting
+        // («Force HTTPS Redirect» en cPanel); en local no aplica.
+        if ($request->isSecure()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000');
+        }
+
         if ($request->is('api/*')) {
             $response->headers->set('Cache-Control', 'no-store');
         }
