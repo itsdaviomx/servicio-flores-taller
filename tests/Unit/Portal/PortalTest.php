@@ -151,11 +151,13 @@ describe('CreatePortalLink', function () {
     it('rechaza un trabajo cerrado hace más de 30 días: el link nacería vencido', function () {
         $create = new CreatePortalLink($this->links, $this->jobs, new SequentialIdGenerator(Ids::MISSING), $this->clock, new RecordingTransactionRunner);
 
-        // El 5 de noviembre a las 10:30 vence justo ahora; un minuto después todavía sirve.
-        $this->jobs->closedAt = new DateTimeImmutable('2026-11-05 10:31:00');
+        // Desde el reloj, en su zona: cerrado hace 30 días justos vence ahora;
+        // un minuto después, todavía sirve.
+        $closedAt = $this->clock->now()->modify('-30 days');
+        $this->jobs->closedAt = $closedAt->modify('+1 minute');
         $create->handle($this->job);
 
-        $this->jobs->closedAt = new DateTimeImmutable('2026-11-05 10:30:00');
+        $this->jobs->closedAt = $closedAt;
         expect(fn () => $create->handle($this->job))->toThrow(PortalJobClosed::class)
             ->and($this->links->links)->toHaveCount(1)
             ->and($this->jobs->shared)->toHaveCount(1);
