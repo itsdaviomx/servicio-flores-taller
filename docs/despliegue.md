@@ -14,7 +14,8 @@ Lo que se comprobó en el hosting (diciembre de 2026):
 - FTP con TLS. El certificado es de `*.hostgator.mx`, así que hay que
   conectarse con el nombre del servidor, no con el dominio.
 - Cron cada minuto, con PHP por versión (`/usr/local/bin/ea-php85`).
-- Sin respaldos automáticos a la vista: los respaldos son tarea nuestra.
+- Sin respaldos automáticos a la vista: los respaldos son tarea nuestra
+  ([respaldos](respaldos.md)).
 
 ## Cómo funciona
 
@@ -33,8 +34,8 @@ Lo que se comprobó en el hosting (diciembre de 2026):
    4. `RELEASE`, al final.
 3. El cron corre `php artisan deploy:finish` cada minuto
    ([comando](../app/Console/Commands/FinishDeployment.php)). Si el `RELEASE`
-   es nuevo, revisa que PHP tenga `pdo_mysql`, `mbstring`, `fileinfo` y `gd`
-   con WebP, migra y quita el mantenimiento. Si algo falla, la app se queda en
+   es nuevo, revisa que PHP tenga `pdo_mysql`, `mbstring`, `fileinfo`, `zlib`
+   y `gd` con WebP, migra y quita el mantenimiento. Si algo falla, la app se queda en
    mantenimiento, el motivo queda en `storage/app/deploy/failed` y ese release
    no se reintenta.
 4. El script espera hasta 3 minutos a que la API responda con el frontend
@@ -60,6 +61,8 @@ En cPanel:
    (`cuenta_taller`). Guarda la contraseña en tu gestor de contraseñas.
 5. **`.env`.** Llena la [plantilla](#plantilla-de-env) y súbela como
    `taller/.env` desde el Administrador de archivos, con permisos `600`.
+   Guarda también su contenido en tu gestor de contraseñas: los respaldos no
+   lo incluyen.
 
 En tu equipo:
 
@@ -72,6 +75,8 @@ En tu equipo:
    FTP_USER=cuenta
    FTP_DIR=taller
    APP_URL=https://taller.example.com
+   # Opcional: dónde guarda scripts/backup/pull.sh (por omisión ~/Respaldos/taller)
+   # BACKUP_DIR="$HOME/Respaldos/taller"
    ```
 
 7. **Primera subida.** Necesita `lftp` (`brew install lftp`) y el contenedor
@@ -94,6 +99,8 @@ De nuevo en cPanel:
    ```
 
    Al minuto corren las migraciones y la app sale de mantenimiento.
+   `schedule:run` hace además el respaldo de la base cada noche
+   ([respaldos](respaldos.md)).
 
 9. **Primer usuario.** En tu equipo, el comando pide nombre, correo y
    contraseña, y en lugar de crear el usuario imprime el `INSERT` con la
@@ -105,7 +112,8 @@ De nuevo en cPanel:
 
 10. **Comprobar.** Entra al subdominio por `http://` (debe pasar a
     `https://`), inicia sesión, sube una foto tomada con la tablet y abre un
-    link del portal en el celular.
+    link del portal en el celular. Al día siguiente, baja el primer respaldo
+    y prueba la importación ([respaldos](respaldos.md#en-la-primera-instalación)).
 
 ## Plantilla de `.env`
 

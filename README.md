@@ -104,3 +104,18 @@ La primera instalación, la plantilla del `.env` de producción y qué hacer si
 algo falla están en la [guía de despliegue](docs/despliegue.md).
 `composer.json` fija `config.platform.php = 8.5` para que las dependencias
 coincidan con producción.
+
+## Respaldos
+
+El hosting no trae respaldos automáticos. Cada noche, `backup:create` vuelca
+MySQL en el servidor (en PHP, porque sin SSH no hay `mysqldump`) con un
+manifiesto de filas y huella por tabla. Desde tu equipo, `pull.sh` baja los
+volcados y las fotos, y `restore-test.sh` restaura el más nuevo en un MySQL
+desechable y lo compara con su manifiesto.
+
+```bash
+scripts/backup/pull.sh
+scripts/backup/restore-test.sh
+```
+
+Cómo restaurar en el hosting, en la [guía de respaldos](docs/respaldos.md).

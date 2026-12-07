@@ -550,6 +550,11 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
   arma el release en local y `scripts/deploy/upload.sh` lo sube por FTP con
   TLS, con la app en mantenimiento. El cron de `deploy:finish` migra y la saca
   de mantenimiento. Sin SSH no hay CD desde CI.
+- **Respaldos** ([guía](respaldos.md)): `backup:create` vuelca MySQL cada
+  noche en el hosting, con un manifiesto de filas y huella por tabla;
+  `scripts/backup/pull.sh` baja volcados y fotos a otro equipo y
+  `scripts/backup/restore-test.sh` los restaura en un MySQL desechable y los
+  compara con `backup:verify`.
 - **README** con decisiones y limitaciones, como en `employee-service`.
 
 ## Fases
@@ -562,6 +567,4 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 
 ## Pendiente
 
-- Respaldos de MySQL y de las fotos fuera del hosting: no trae respaldos
-  automáticos a la vista.
 - SMTP del hosting para los correos de aceptación/rechazo.
