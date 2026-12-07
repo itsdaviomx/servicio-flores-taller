@@ -14,6 +14,7 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states
 
 import { useVehicle, type Vehicle } from '../customers/api';
 import { vehicleTitle } from '../customers/vehicleParts';
+import { EditRecordNotice, type EditRecordRefresh } from '../EditRecordNotice';
 import { flash } from '../flash';
 import { useQuote, useSaveQuote, type Quote } from './api';
 import {
@@ -63,24 +64,11 @@ export function EditQuotePage() {
         return <LoadingState />;
     }
 
-    if (quote.isError) {
+    if (quote.data === undefined) {
         return isApiError(quote.error, 404) ? (
             <MissingQuote />
         ) : (
             <ErrorState error={quote.error} onRetry={() => void quote.refetch()} />
-        );
-    }
-
-    const detailPath = `/cotizaciones/${quote.data.id}`;
-
-    if (!allowsChanges(quote.data)) {
-        return (
-            <>
-                <PageHeader title={`Editar ${quote.data.number}`} back={{ to: detailPath, label: quote.data.number }} />
-                <EmptyState title={`Esta cotización ya está ${STATUS_LABELS[quote.data.status].toLowerCase()}.`}>
-                    Ya no se puede cambiar.
-                </EmptyState>
-            </>
         );
     }
 
@@ -89,27 +77,35 @@ export function EditQuotePage() {
             key={`${quote.data.id}-${generation}`}
             id={quote.data.id}
             quote={quote.data}
-            onReload={() => void quote.refetch().then(() => setGeneration((current) => current + 1))}
+            refresh={{
+                error: quote.error,
+                fetching: quote.isFetching,
+                reload: () => void quote.refetch().then((result) => {
+                    if (result.isSuccess) {
+                        setGeneration((current) => current + 1);
+                    }
+                }),
+            }}
         />
     );
 }
 
 interface QuoteFormProps {
     id: string;
-    /** Al editar: la versión que se abrió. */
+    /** Al editar: la última versión consultada. */
     quote?: Quote;
     /** Al crear desde la ficha del cliente: el vehículo ya elegido. */
     vehicle?: Vehicle | undefined;
-    onReload?: () => void;
+    refresh?: EditRecordRefresh;
 }
 
-function QuoteForm({ id, quote, vehicle: initialVehicle, onReload }: QuoteFormProps) {
+function QuoteForm({ id, quote: latestQuote, vehicle: initialVehicle, refresh }: QuoteFormProps) {
     const navigate = useNavigate();
     const save = useSaveQuote();
     const form = useRef<HTMLFormElement>(null);
 
     // Lo que se abrió: base de la comparación y de If-Match.
-    const [original] = useState(() => ({ terms: termValues(quote), rows: itemRows(quote) }));
+    const [original] = useState(() => ({ quote: latestQuote, terms: termValues(latestQuote), rows: itemRows(latestQuote) }));
     const { values, set } = useFormValues(original.terms);
     const [rows, setRows] = useState<ItemRow[]>(original.rows);
     const [vehicle, setVehicle] = useState<Vehicle | undefined>(initialVehicle);
@@ -117,8 +113,11 @@ function QuoteForm({ id, quote, vehicle: initialVehicle, onReload }: QuoteFormPr
     // servidor se ubican por esa posición aunque luego se quiten partidas.
     const [submittedKeys, setSubmittedKeys] = useState<string[]>([]);
 
+    const quote = original.quote;
     const creating = quote === undefined;
     const detailPath = `/cotizaciones/${id}`;
+    const changed = !creating && (latestQuote?.version !== quote.version || isApiError(save.error, 412));
+    const missing = !creating && (isApiError(refresh?.error, 404) || isApiError(save.error, 404));
     const errors = fieldErrorsOf(save.error);
     const totals = previewTotals(rows, values.discount);
     const shownFields = [...TERM_FIELDS, 'vehicleId', 'items', ...Object.keys(errors).filter((field) => field.startsWith('items.'))];
@@ -131,6 +130,10 @@ function QuoteForm({ id, quote, vehicle: initialVehicle, onReload }: QuoteFormPr
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+
+        if (changed || missing || save.isPending) {
+            return;
+        }
 
         const options = {
             onSuccess: () =>
@@ -168,6 +171,17 @@ function QuoteForm({ id, quote, vehicle: initialVehicle, onReload }: QuoteFormPr
 
     const cancelPath = creating ? quoteListPath() : detailPath;
 
+    if (!creating && !allowsChanges(quote)) {
+        return (
+            <>
+                <PageHeader title={`Editar ${quote.number}`} back={{ to: detailPath, label: quote.number }} />
+                <EmptyState title={`Esta cotización ya está ${STATUS_LABELS[quote.status].toLowerCase()}.`}>
+                    Ya no se puede cambiar.
+                </EmptyState>
+            </>
+        );
+    }
+
     return (
         <>
             <PageHeader
@@ -176,10 +190,8 @@ function QuoteForm({ id, quote, vehicle: initialVehicle, onReload }: QuoteFormPr
             />
 
             <form ref={form} onSubmit={submit} noValidate className="max-w-4xl space-y-6">
-                <FormErrorSummary error={save.error} shownFields={shownFields} />
-                {isApiError(save.error, 412) && onReload !== undefined && (
-                    <Button onClick={onReload}>Cargar la versión actual (se pierden estos cambios)</Button>
-                )}
+                <FormErrorSummary error={changed || missing ? null : save.error} shownFields={shownFields} />
+                {refresh !== undefined && <EditRecordNotice refresh={refresh} changed={changed} missing={missing} />}
 
                 <fieldset className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
                     <legend className="px-1 text-lg font-semibold">Vehículo</legend>
@@ -280,7 +292,7 @@ function QuoteForm({ id, quote, vehicle: initialVehicle, onReload }: QuoteFormPr
 
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <LinkButton to={cancelPath}>Cancelar</LinkButton>
-                    <Button type="submit" variant="primary" disabled={save.isPending}>
+                    <Button type="submit" variant="primary" disabled={save.isPending || changed || missing}>
                         {save.isPending ? 'Guardando…' : creating ? 'Guardar cotización' : 'Guardar cambios'}
                     </Button>
                 </div>

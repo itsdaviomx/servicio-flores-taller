@@ -305,8 +305,11 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 - **Cotizaciones:** una sola pantalla para alta y edición. El alta usa `PUT`
   con UUID; la edición manda un solo `PATCH` con las condiciones que
   cambiaron y, si cambiaron, todas las partidas, con `If-Match` de la versión
-  que se abrió. Si alguien más la guardó mientras tanto (`412`), el
-  formulario lo dice y ofrece cargar la versión actual. Los errores
+  que se abrió. En cotizaciones y órdenes, si falla una consulta en segundo
+  plano, el formulario conserva los cambios mientras siga abierto. Si llega
+  una versión distinta o el servidor responde `412`, se bloquea el guardado
+  y se ofrece cargar la versión actual. Esa acción descarta los cambios
+  locales una vez recibida la versión del servidor. Los errores
   `items.N.campo` se ubican en la partida que estaba en esa posición al
   enviar, aunque después se quiten partidas. Los servicios se eligen del
   catálogo en un panel (`shared/ui/Sheet.tsx`), varios a la vez.
