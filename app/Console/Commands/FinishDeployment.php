@@ -24,8 +24,8 @@ use Throwable;
 #[Description('Aplica el release subido por FTP: migraciones y fin del mantenimiento')]
 final class FinishDeployment extends Command
 {
-    /** Lo que la app necesita del PHP del hosting (fotos con GD, MySQL). */
-    private const REQUIRED_EXTENSIONS = ['pdo_mysql', 'mbstring', 'fileinfo', 'gd'];
+    /** Lo que la app necesita del PHP del hosting (fotos con GD, MySQL, respaldos en gzip). */
+    private const REQUIRED_EXTENSIONS = ['pdo_mysql', 'mbstring', 'fileinfo', 'gd', 'zlib'];
 
     public function handle(): int
     {
