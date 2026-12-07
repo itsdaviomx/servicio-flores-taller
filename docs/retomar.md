@@ -4,7 +4,7 @@ Actualizado el 7 de diciembre de 2026.
 
 ## Punto de partida
 
-Todo lo descrito abajo está en `develop`, publicado con CI en verde: la PWA, la CSP, las correcciones de pagos, formularios y caché, la vigencia de las cotizaciones, la baja de clientes y vehículos con órdenes abiertas el despliegue sin SSH y los respaldos de la base y las fotos, con CI ya contra MySQL 8.0 (último merge `6d33046`). No quedan ramas de trabajo abiertas: al retomar, crea una `feature/*` desde `develop`. En ese corte, `main` seguía en el esqueleto inicial (`4158f65`).
+Todo lo descrito abajo está en `develop`, publicado con CI en verde: la PWA, la CSP, las correcciones de pagos, formularios y caché, la vigencia de las cotizaciones, la baja de clientes y vehículos con órdenes abiertas, el despliegue sin SSH y los respaldos de la base y las fotos, con CI ya contra MySQL 8.0 (último merge `bb8900d`). No quedan ramas de trabajo abiertas: al retomar, crea una `feature/*` desde `develop`. En ese corte, `main` seguía en el esqueleto inicial (`4158f65`).
 
 El flujo en línea ya cubre clientes, vehículos, cotizaciones de precio libre, órdenes, fotos, cobros y CSV mensual para la contadora. La PWA se puede instalar y muestra «Sin conexión» al navegar sin red. Los borradores persistentes y la sincronización de campo siguen en fase 1.5. El destino es un subdominio en el hosting compartido actual (cPanel con PHP 8.5 y MySQL 8.0, sin SSH). El despliegue por FTP y los respaldos están listos y ensayados en local ([despliegue](despliegue.md), [respaldos](respaldos.md)); faltan la primera instalación en el hosting y el uso en la tablet física.
 
