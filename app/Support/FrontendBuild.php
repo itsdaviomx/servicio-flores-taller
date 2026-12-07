@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Huella del build de Vite que está publicado (`public/build/manifest.json`).
+ * El frontend que se entrega: el build publicado o el servidor de Vite.
  *
- * La app interna la recibe en su HTML y la API la repite en cada respuesta
- * (`X-App-Version`): si difieren, se subió una versión nueva y la app ofrece
- * recargar. En desarrollo (servidor de Vite) o sin build no hay versión.
+ * - `version()`: huella del build (`public/build/manifest.json`). La app
+ *   interna la recibe en su HTML y la API la repite en cada respuesta
+ *   (`X-App-Version`): si difieren, se subió una versión nueva y la app
+ *   ofrece recargar. En desarrollo (servidor de Vite) o sin build no hay.
+ * - `devServerOrigin()`: el origen del servidor de Vite mientras corre
+ *   (`public/hot`), para que la CSP lo permita.
  */
 final readonly class FrontendBuild
 {
@@ -27,5 +30,21 @@ final readonly class FrontendBuild
         $hash = hash_file('xxh3', $this->manifestPath);
 
         return $hash === false ? null : $hash;
+    }
+
+    /** `http://localhost:5173`, sin ruta; null sin servidor de Vite. */
+    public function devServerOrigin(): ?string
+    {
+        if (! is_file($this->hotFilePath)) {
+            return null;
+        }
+
+        $url = parse_url(trim((string) file_get_contents($this->hotFilePath)));
+
+        if (! is_array($url) || ! isset($url['scheme'], $url['host'])) {
+            return null;
+        }
+
+        return $url['scheme'].'://'.$url['host'].(isset($url['port']) ? ':'.$url['port'] : '');
     }
 }

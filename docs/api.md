@@ -174,6 +174,8 @@ campo:
 - `X-Correlation-Id`: se reutiliza el del cliente si es un UUID válido, o se
   genera; vuelve en la respuesta y aparece en cada línea de log.
 - `Cache-Control: no-store` en toda la API (trae datos personales).
+- `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` en
+  toda la API: sus respuestas son datos y archivos, no páginas.
 - `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer` y `X-Robots-Tag: noindex` en todo el
   subdominio.

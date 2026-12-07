@@ -5,6 +5,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta name="robots" content="noindex, nofollow">
         <meta name="theme-color" content="#ffffff">
+        {{-- Nonce de la CSP para lo que inserta Vite (estilos en desarrollo, precargas). --}}
+        <meta property="csp-nonce" nonce="{{ Vite::cspNonce() }}">
         @php($appVersion = app(\App\Support\FrontendBuild::class)->version())
         @if ($appVersion !== null)
             <meta name="app-version" content="{{ $appVersion }}">

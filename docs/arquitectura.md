@@ -510,8 +510,23 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 - Fotos fuera de `public/`, servidas solo tras autorizar (interna o portal),
   re-codificadas en el servidor: nunca se guarda ni se sirve el archivo
   original, ni sus metadatos.
-- Cabeceras: CSP, `X-Content-Type-Options`, `X-Frame-Options`,
+- Cabeceras: `X-Content-Type-Options`, `X-Frame-Options`,
   `Referrer-Policy`, `Cache-Control: no-store` en la API.
+- **CSP** (`app/Http/Middleware/ApplyContentSecurityPolicy.php`), en toda
+  respuesta de Laravel:
+  - Páginas (app interna y portal): `default-src 'self'`; scripts y estilos
+    solo del mismo origen o con el nonce de la petición (los `<script>` de
+    `@vite` y el meta `csp-nonce`, que Vite usa para lo que inserta); sin
+    `eval` ni código en línea; `img-src` y `connect-src` del mismo origen;
+    `object-src 'none'`, `base-uri` y `form-action` `'self'` y
+    `frame-ancestors 'none'`.
+  - API: `default-src 'none'; frame-ancestors 'none'`.
+  - En desarrollo (`public/hot`) se suma el origen del servidor de Vite y
+    su websocket. La página de error de Laravel en modo debug va sin CSP
+    porque usa scripts en línea; en producción el debug está apagado y las
+    páginas de error se ven sin estilos.
+  - Los archivos estáticos que sirve Apache (`sw.js`, `offline.html`,
+    `build/`) no pasan por Laravel y no la llevan.
 - `X-Robots-Tag: noindex` en todo el subdominio.
 - Logs sin cuerpos, query strings ni tokens; saltos de línea neutralizados.
 - Errores sin detalles internos; el `500` solo da el correlation ID.

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\AdvertiseAppVersion;
+use App\Http\Middleware\ApplyContentSecurityPolicy;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(AddSecurityHeaders::class);
         // Global y no en el grupo api: así también va en los 401 y 404.
         $middleware->append(AdvertiseAppVersion::class);
+        $middleware->append(ApplyContentSecurityPolicy::class);
 
         // Las SPA del mismo dominio se autentican con la cookie de sesión.
         $middleware->statefulApi();
