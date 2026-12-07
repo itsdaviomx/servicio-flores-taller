@@ -9,8 +9,9 @@ un portal donde el cliente sigue su vehículo y acepta o rechaza la cotización.
 **Stack:** PHP 8.5 · Laravel 13 · MySQL 8.4 · React 19 · TypeScript ·
 Tailwind CSS 4 · Vite · Pest · Larastan · Docker.
 
-> En construcción. El diseño está en [`docs/`](docs/); los módulos se agregan
-> uno por uno.
+> En desarrollo. El flujo en línea está disponible en el entorno local. La
+> captura sin conexión sigue en el plan. Consulta el [estado y próximos
+> pasos](docs/retomar.md) para retomar el trabajo.
 
 ## Arquitectura
 
@@ -91,6 +92,11 @@ Producción es hosting compartido (PHP 8.5 + MySQL), sin Docker: el código y
 los assets compilados se suben por SFTP y la raíz del subdominio apunta a
 `public/`. `composer.json` fija `config.platform.php = 8.5` para que las
 dependencias coincidan con producción.
+
+Al publicar el frontend, sube `public/build/assets/` **antes** que
+`public/build/manifest.json`: el manifest decide qué archivos pide la página.
+Si se sube primero, durante unos segundos la app pide archivos que todavía
+no existen (responden `404` y se recuperan al terminar la subida).
 
 Tareas programadas: un cron del hosting (cPanel) que corre el scheduler de
 Laravel cada minuto. Hoy solo borra las claves de idempotencia vencidas

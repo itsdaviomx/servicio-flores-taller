@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AdvertiseAppVersion;
+use App\Http\Middleware\ApplyContentSecurityPolicy;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -29,9 +31,16 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(AssignCorrelationId::class);
         $middleware->append(AddSecurityHeaders::class);
+        // Global y no en el grupo api: así también va en los 401 y 404.
+        $middleware->append(AdvertiseAppVersion::class);
+        $middleware->append(ApplyContentSecurityPolicy::class);
 
         // Las SPA del mismo dominio se autentican con la cookie de sesión.
         $middleware->statefulApi();
+        // Laravel redirige por omisión a la ruta `login`, que no existe (el
+        // login es de React): sin esto, abrir la API desde la barra del
+        // navegador daba 500. La API responde 401 de todos modos.
+        $middleware->redirectGuestsTo('/login');
         $middleware->api(append: [RequireJsonBody::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

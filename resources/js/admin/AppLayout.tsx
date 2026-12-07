@@ -2,6 +2,7 @@ import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react
 
 import { buttonClass } from '@/shared/ui/Button';
 
+import { AppNotices } from './AppNotices';
 import { useLogout, useSession } from './session';
 
 // shortLabel: el menú inferior del celular tiene ~75 px por sección y caben
@@ -18,6 +19,11 @@ const sections = [
 ] as const;
 
 const mobileSections = sections.filter((section) => section.mobile);
+
+// Márgenes laterales del contenido. Con el celular en horizontal, la muesca
+// queda a un lado: el contenido no se mete debajo (`viewport-fit=cover`).
+const gutter =
+    'pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] md:pl-8 md:pr-[max(2rem,env(safe-area-inset-right))]';
 
 function isActive(section: (typeof sections)[number], pathname: string): boolean {
     if (section.to === '/') {
@@ -44,7 +50,7 @@ export function AppLayout() {
 
     return (
         <div className="min-h-dvh bg-slate-50 text-slate-900 md:flex">
-            <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-slate-200 bg-white md:flex">
+            <aside className="sticky top-0 hidden h-dvh w-[calc(14rem+env(safe-area-inset-left))] shrink-0 flex-col border-r border-slate-200 bg-white pl-[env(safe-area-inset-left)] md:flex">
                 <p className="px-5 py-4 text-lg font-semibold">Taller</p>
                 <nav aria-label="Secciones" className="flex-1">
                     <ul>
@@ -69,7 +75,7 @@ export function AppLayout() {
                         })}
                     </ul>
                 </nav>
-                <div className="border-t border-slate-200 p-4">
+                <div className="border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     <p className="truncate text-sm text-slate-600">{session.data?.name}</p>
                     <button
                         type="button"
@@ -83,21 +89,25 @@ export function AppLayout() {
             </aside>
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)] md:hidden">
+                <header
+                    className={`flex items-center justify-between border-b border-slate-200 bg-white pt-[env(safe-area-inset-top)] md:hidden ${gutter}`}
+                >
                     <p className="py-3 text-lg font-semibold">Taller</p>
                     <button type="button" onClick={signOut} disabled={logout.isPending} className={buttonClass('ghost')}>
                         Salir
                     </button>
                 </header>
 
-                <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-28 md:px-8 md:pt-8 md:pb-10">
+                <AppNotices gutter={gutter} />
+
+                <main className={`mx-auto w-full max-w-5xl flex-1 pt-4 pb-28 md:pt-8 md:pb-10 ${gutter}`}>
                     <Outlet />
                 </main>
             </div>
 
             <nav
                 aria-label="Secciones"
-                className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+                className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
             >
                 <ul className="grid grid-cols-5">
                     {mobileSections.map((section) => {

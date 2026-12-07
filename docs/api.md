@@ -7,7 +7,8 @@ interna, al portal del cliente y a la sincronización offline (fase 1.5).
 
 ### Base y versionado
 
-- Base: `https://taller.servicioflores.com/api/v1`.
+- Base: `https://taller.example.com/api/v1` (dominio de ejemplo; el real sale
+  de `APP_URL`, igual que el `type` de los errores).
 - El prefijo `/v1` es la **versión mayor** del contrato. Agregar campos o
   endpoints no cambia la versión; quitar o cambiar el significado de algo sí
   (`/v2`, conviviendo con `/v1` mientras se migra).
@@ -79,6 +80,9 @@ debe duplicarse:
   `422 IDEMPOTENCY_KEY_REUSED`. Sin la cabecera, o si no es UUID → `400`.
 - Las claves son **de cada usuario** (en el portal, de cada link): la misma
   clave de otra persona es otra petición.
+- En el alta de pagos, dos peticiones simultáneas con la misma clave se
+  resuelven en orden. El pago y su respuesta se guardan juntos. Si el
+  primer intento falla, el siguiente puede registrar el pago.
 - Solo se guardan las respuestas **exitosas**: después de un `412`, `409` o
   `422` se puede corregir y reintentar con la misma clave.
 - La repetición se reconoce **antes** de comprobar la versión: si la
@@ -105,7 +109,7 @@ Formato Problem Details (RFC 9457), `Content-Type: application/problem+json`:
 
 ```json
 {
-  "type": "https://taller.servicioflores.com/errors/validation-failed",
+  "type": "https://taller.example.com/errors/validation-failed",
   "title": "La petición tiene datos inválidos",
   "status": 422,
   "code": "VALIDATION_FAILED",
@@ -171,11 +175,16 @@ campo:
 - `X-Correlation-Id`: se reutiliza el del cliente si es un UUID válido, o se
   genera; vuelve en la respuesta y aparece en cada línea de log.
 - `Cache-Control: no-store` en toda la API (trae datos personales).
+- `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` en
+  toda la API: sus respuestas son datos y archivos, no páginas.
 - `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer` y `X-Robots-Tag: noindex` en todo el
   subdominio.
 - `X-RateLimit-Limit` / `X-RateLimit-Remaining` en endpoints con límite
   (login y portal); `Retry-After` en el `429`.
+- `X-App-Version` en toda respuesta de la API, errores incluidos: la huella
+  del frontend publicado. La app interna la compara con la suya para avisar
+  que hay una versión nueva. En desarrollo (servidor de Vite) no se manda.
 
 ### Negociación de contenido
 
@@ -891,7 +900,7 @@ arriba) y responden:
     "lastUsedAt": null,
     "revokedAt": null,
     "expiresAt": null,
-    "url": "https://taller.servicioflores.com/portal#Xq3…"
+    "url": "https://taller.example.com/portal#Xq3…"
   }
 }
 ```

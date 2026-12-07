@@ -7,6 +7,7 @@ monolito modular. Repositorio público de portafolio.
 
 Antes de cambiar algo, lee lo que aplique:
 
+- [docs/retomar.md](docs/retomar.md): estado de la rama, cambios verificados y siguiente tarea.
 - [docs/arquitectura.md](docs/arquitectura.md): capas, módulos, decisiones.
 - [docs/api.md](docs/api.md): convenciones HTTP y endpoints. Todo endpoint
   nuevo las sigue.

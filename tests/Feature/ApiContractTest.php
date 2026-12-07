@@ -27,6 +27,18 @@ it('pide iniciar sesión, con un Problem Details', function (string $method, str
     ['GET', '/api/v1/session'],
 ]);
 
+it('pide iniciar sesión también si la URL se abre desde la barra del navegador', function (string $uri) {
+    // Sin Referer ni Origin, Sanctum no usa la sesión. Antes esto daba 500:
+    // Laravel buscaba una ruta `login` para redirigir, y no existe.
+    $this->get($uri, ['Accept' => 'text/html,application/xhtml+xml'])
+        ->assertUnauthorized()
+        ->assertHeader('Content-Type', 'application/problem+json')
+        ->assertJson(['status' => 401, 'code' => 'UNAUTHENTICATED']);
+})->with([
+    'una lista' => '/api/v1/customers',
+    'el archivo de una foto' => '/api/v1/photos/01a2499d-f217-78b4-a6ef-9a65e53d60f4/file',
+]);
+
 it('agrega cabeceras de seguridad y prohíbe guardar la API en caché', function () {
     $this->actingAs(User::factory()->create())
         ->getJson('/api/v1/customers')

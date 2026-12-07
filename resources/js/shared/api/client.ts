@@ -11,7 +11,10 @@
  *   formulario.
  * - Archivos (el CSV del reporte) con `download`, pidiendo el formato por
  *   `Accept`.
+ * - `X-App-Version` de cada respuesta → aviso de versión nueva (appVersion.ts).
  */
+
+import { reportServerVersion } from '@/shared/appVersion';
 
 const BASE_URL = '/api/v1';
 
@@ -197,6 +200,8 @@ async function send(method: Method, path: string, options: RequestOptions, retri
             detail: 'Revisa el internet e intenta de nuevo.',
         });
     }
+
+    reportServerVersion(response.headers.get('X-App-Version'));
 
     // El token CSRF venció (sesión larga en el iPad): uno nuevo y otro intento.
     if (response.status === 419 && writes && !retried) {

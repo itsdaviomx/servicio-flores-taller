@@ -43,7 +43,7 @@ flowchart LR
     cliente([Cliente · celular]) --> portal[Portal del cliente]
     spa -->|/api/v1 · cookie Sanctum| api
     portal -->|/api/v1/portal · sesión del portal| api
-    subgraph hosting [HostGator · taller.servicioflores.com]
+    subgraph hosting [HostGator · taller.example.com]
         api[Laravel · API v1] --> db[(MySQL)]
         api --> files[Fotos privadas<br/>fuera de public/]
     end
@@ -62,9 +62,9 @@ con fronteras estrictas. Microservicios no aplican aquí:
 
 - El hosting compartido no corre varios servicios, contenedores ni procesos
   permanentes.
-- Convertir una cotización en orden y registrar el anticipo es **una sola
-  transacción**; repartida entre servicios exigiría sagas y consistencia
-  eventual para un sistema de un usuario.
+- Convertir una cotización en orden guarda la recepción, las partidas y su
+  registro de bitácora en una transacción. El anticipo es opcional y se
+  registra después, desde la orden, en su propia transacción.
 - Cada servicio extra es otro despliegue, otra base y otra red que puede
   fallar, sin beneficio de escala.
 
@@ -114,7 +114,8 @@ Cada módulo:
     └── <Módulo>ServiceProvider  Enlaza puertos con adaptadores y monta las rutas.
 
 app/                        Solo lo que no es del negocio: usuarios, sesión
-                            (login) y comandos de consola.
+                            (login), comandos de consola y lo que la PWA pide
+                            al servidor (manifest, versión del build).
 ```
 
 Ejemplo completo, que sirve de plantilla para los demás módulos:
@@ -175,6 +176,10 @@ flowchart LR
   ("se decide una vez") vive en la entidad y la versión la protege en la
   base, así que dos peticiones simultáneas con la misma clave tampoco
   deciden dos veces: una gana y la otra recibe `412`.
+  El alta de pagos reserva la clave antes de registrar el pago. La
+  reserva, el pago, la bitácora y la respuesta quedan en una transacción
+  de MySQL, así que un reintento simultáneo recibe la respuesta original
+  al terminar la primera petición exitosa.
 - **Pagos: dinero que no se edita.** `Payments` pregunta a Órdenes con su
   puerto `PayableOrders` (adaptador sobre el `WorkOrderRepository`) si la
   orden existe y no está cancelada. Un pago no cambia de monto ni se borra:
@@ -301,8 +306,11 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 - **Cotizaciones:** una sola pantalla para alta y edición. El alta usa `PUT`
   con UUID; la edición manda un solo `PATCH` con las condiciones que
   cambiaron y, si cambiaron, todas las partidas, con `If-Match` de la versión
-  que se abrió. Si alguien más la guardó mientras tanto (`412`), el
-  formulario lo dice y ofrece cargar la versión actual. Los errores
+  que se abrió. En cotizaciones y órdenes, si falla una consulta en segundo
+  plano, el formulario conserva los cambios mientras siga abierto. Si llega
+  una versión distinta o el servidor responde `412`, se bloquea el guardado
+  y se ofrece cargar la versión actual. Esa acción descarta los cambios
+  locales una vez recibida la versión del servidor. Los errores
   `items.N.campo` se ubican en la partida que estaba en esa posición al
   enviar, aunque después se quiten partidas. Los servicios se eligen del
   catálogo en un panel (`shared/ui/Sheet.tsx`), varios a la vez.
@@ -382,6 +390,45 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   final de Inicio. Desde la ficha del cliente se cotiza cada vehículo y se ven sus
   cotizaciones recientes.
 
+### PWA (app interna)
+
+- **Instalable** en el iPad y el celular ("Agregar a pantalla de inicio").
+  El manifest (`/manifest.webmanifest`) lo genera Laravel con
+  `WORKSHOP_NAME` y `WORKSHOP_SHORT_NAME` (el nombre bajo el ícono), así el
+  repo no trae el nombre del taller. El navegador lo pide sin cookies, así
+  que la ruta no abre sesión. El ícono es genérico
+  (`resources/icons/icon.svg`; los PNG de `public/app-icons/` salen de ahí), con
+  una versión `maskable` para Android.
+- **Service worker** (`public/sw.js`, solo con el build de producción):
+  guarda la app, nunca datos. Las páginas van siempre a la red y, sin
+  conexión, se ve `public/offline.html` en vez del error del navegador; los
+  archivos de `/build/assets/` llevan huella en el nombre y se sirven de la
+  caché. La API, la sesión, las fotos y el portal (sus páginas y los
+  archivos que piden) siguen por la red. Trabajar sin internet es la fase
+  1.5.
+- **Un archivo que falta no se guarda.** La ruta general de React no
+  contesta por un archivo (`/build/…` ni nada con extensión): un asset que
+  aún no se sube da `404`, no la app con `200`. El worker además solo guarda
+  un `200` del mismo origen con el tipo que corresponde (`.js` →
+  JavaScript, `.css` → CSS, nunca HTML), y lo vuelve a revisar al leerlo: si
+  encuentra otra cosa, la borra y va a la red. Su caché es opcional: si
+  falla (sin espacio, modo privado), la respuesta de la red se entrega igual.
+  Al activarse solo borra sus propias cachés (`shell-vN`, `assets-vN`) de
+  versiones anteriores.
+- **Versión nueva:** el HTML trae la huella del build publicado
+  (`<meta name="app-version">`, de `public/build/manifest.json`) y cada
+  respuesta de la API, la del servidor (`X-App-Version`). Si difieren, arriba
+  aparece "Hay una versión nueva" con "Actualizar". Recargar lo
+  decide el usuario, para no perder un formulario a medias. En desarrollo
+  (Vite) no hay versión ni aviso.
+- **Sin conexión:** mientras el equipo no tenga red, un aviso arriba dice
+  que para guardar cambios hace falta internet; lo ya abierto se sigue
+  viendo.
+- **iOS:** `apple-touch-icon`, barra de estado blanca (`default`) y márgenes
+  del área segura en los cuatro lados (`viewport-fit=cover`): con el celular
+  en horizontal, la muesca no tapa el menú ni el contenido.
+- El portal del cliente no ofrece instalación ni registra su propio worker.
+
 ### Portal (`resources/js/portal`)
 
 - Una sola página, pensada para el celular y centrada en pantallas
@@ -409,7 +456,7 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
 1. Desde la app interna se genera un link para una cotización u orden. El token
    (256 bits aleatorios) se muestra **una sola vez**; en la base se guarda solo
    su hash SHA-256. Generar el link de un borrador lo marca como enviado.
-2. El link es `https://taller.servicioflores.com/portal#{token}`. El token
+2. El link es `https://taller.example.com/portal#{token}`. El token
    va en el **fragmento**, que el navegador nunca manda al servidor: no
    queda en logs, en la sesión ni en la vista previa que arma WhatsApp. La
    página lo lee, lo quita de la barra y lo cambia por una sesión
@@ -463,8 +510,23 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 - Fotos fuera de `public/`, servidas solo tras autorizar (interna o portal),
   re-codificadas en el servidor: nunca se guarda ni se sirve el archivo
   original, ni sus metadatos.
-- Cabeceras: CSP, `X-Content-Type-Options`, `X-Frame-Options`,
+- Cabeceras: `X-Content-Type-Options`, `X-Frame-Options`,
   `Referrer-Policy`, `Cache-Control: no-store` en la API.
+- **CSP** (`app/Http/Middleware/ApplyContentSecurityPolicy.php`), en toda
+  respuesta de Laravel:
+  - Páginas (app interna y portal): `default-src 'self'`; scripts y estilos
+    solo del mismo origen o con el nonce de la petición (los `<script>` de
+    `@vite` y el meta `csp-nonce`, que Vite usa para lo que inserta); sin
+    `eval` ni código en línea; `img-src` y `connect-src` del mismo origen;
+    `object-src 'none'`, `base-uri` y `form-action` `'self'` y
+    `frame-ancestors 'none'`.
+  - API: `default-src 'none'; frame-ancestors 'none'`.
+  - En desarrollo (`public/hot`) se suma el origen del servidor de Vite y
+    su websocket. La página de error de Laravel en modo debug va sin CSP
+    porque usa scripts en línea; en producción el debug está apagado y las
+    páginas de error se ven sin estilos.
+  - Los archivos estáticos que sirve Apache (`sw.js`, `offline.html`,
+    `build/`) no pasan por Laravel y no la llevan.
 - `X-Robots-Tag: noindex` en todo el subdominio.
 - Logs sin cuerpos, query strings ni tokens; saltos de línea neutralizados.
 - Errores sin detalles internos; el `500` solo da el correlation ID.

@@ -17,7 +17,7 @@ Route::controller(PaymentController::class)->group(function (): void {
     Route::get('work-orders/{workOrder}/payments', 'index')->whereUuid('workOrder')->name('api.v1.work-orders.payments.index');
     Route::post('work-orders/{workOrder}/payments', 'store')
         ->whereUuid('workOrder')
-        ->middleware(RequireIdempotencyKey::class)
+        ->middleware(RequireIdempotencyKey::TRANSACTIONAL)
         ->name('api.v1.work-orders.payments.store');
 
     Route::prefix('payments')

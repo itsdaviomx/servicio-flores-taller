@@ -14,6 +14,7 @@ import { Banner, EmptyState, ErrorState, LoadingState } from '@/shared/ui/states
 
 import type { Vehicle } from '../customers/api';
 import { vehicleTitle } from '../customers/vehicleParts';
+import { EditRecordNotice, type EditRecordRefresh } from '../EditRecordNotice';
 import { flash } from '../flash';
 import { itemFields, itemRows, itemsChanged, previewTotals, type ItemRow } from '../quotes/formValues';
 import { ItemsEditor } from '../quotes/ItemsEditor';
@@ -42,7 +43,7 @@ export function EditOrderPage() {
         return <LoadingState />;
     }
 
-    if (order.isError) {
+    if (order.data === undefined) {
         return isApiError(order.error, 404) ? (
             <MissingOrder />
         ) : (
@@ -50,41 +51,35 @@ export function EditOrderPage() {
         );
     }
 
-    if (isClosed(order.data)) {
-        return (
-            <>
-                <PageHeader
-                    title={`Editar ${order.data.number}`}
-                    back={{ to: `/ordenes/${order.data.id}`, label: order.data.number }}
-                />
-                <EmptyState title={`Esta orden ya está ${STAGE_LABELS[order.data.status].toLowerCase()}.`}>
-                    Ya no se puede cambiar.
-                </EmptyState>
-            </>
-        );
-    }
-
     return (
         <OrderForm
             key={`${order.data.id}-${generation}`}
             order={order.data}
-            onReload={() => void order.refetch().then(() => setGeneration((current) => current + 1))}
+            refresh={{
+                error: order.error,
+                fetching: order.isFetching,
+                reload: () => void order.refetch().then((result) => {
+                    if (result.isSuccess) {
+                        setGeneration((current) => current + 1);
+                    }
+                }),
+            }}
         />
     );
 }
 
 type OrderFormProps =
-    | { order?: undefined; idempotencyKey: string; onReload?: undefined }
-    | { order: WorkOrder; idempotencyKey?: undefined; onReload: () => void };
+    | { order?: undefined; idempotencyKey: string; refresh?: undefined }
+    | { order: WorkOrder; idempotencyKey?: undefined; refresh: EditRecordRefresh };
 
-function OrderForm({ order, idempotencyKey, onReload }: OrderFormProps) {
+function OrderForm({ order: latestOrder, idempotencyKey, refresh }: OrderFormProps) {
     const navigate = useNavigate();
     const create = useCreateOrder();
     const update = useUpdateOrder();
     const form = useRef<HTMLFormElement>(null);
 
     // Lo que se abrió: base de la comparación y de If-Match.
-    const [original] = useState(() => ({ details: detailValues(order), rows: itemRows(order) }));
+    const [original] = useState(() => ({ order: latestOrder, details: detailValues(latestOrder), rows: itemRows(latestOrder) }));
     const { values, set } = useFormValues(original.details);
     const [rows, setRows] = useState<ItemRow[]>(original.rows);
     const [vehicle, setVehicle] = useState<Vehicle | undefined>();
@@ -92,8 +87,11 @@ function OrderForm({ order, idempotencyKey, onReload }: OrderFormProps) {
     // servidor se ubican por esa posición aunque luego se quiten partidas.
     const [submittedKeys, setSubmittedKeys] = useState<string[]>([]);
 
+    const order = original.order;
     const error = order === undefined ? create.error : update.error;
     const pending = create.isPending || update.isPending;
+    const changed = order !== undefined && (latestOrder?.version !== order.version || isApiError(error, 412));
+    const missing = order !== undefined && (isApiError(refresh?.error, 404) || isApiError(error, 404));
     const errors = fieldErrorsOf(error);
     const totals = previewTotals(rows, values.discount);
     const shownFields = [...DETAIL_FIELDS, 'vehicleId', 'items', ...Object.keys(errors).filter((field) => field.startsWith('items.'))];
@@ -106,11 +104,14 @@ function OrderForm({ order, idempotencyKey, onReload }: OrderFormProps) {
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (changed || missing || pending) {
+            return;
+        }
         setSubmittedKeys(rows.map((row) => row.key));
 
         const onError = () => focusFirstInvalid(form.current);
 
-        if (order === undefined) {
+        if (idempotencyKey !== undefined) {
             create.mutate(
                 {
                     fields: { vehicleId: vehicle?.id ?? null, ...detailFields(values), items: itemFields(rows) },
@@ -126,6 +127,10 @@ function OrderForm({ order, idempotencyKey, onReload }: OrderFormProps) {
                 },
             );
 
+            return;
+        }
+
+        if (order === undefined) {
             return;
         }
 
@@ -152,6 +157,17 @@ function OrderForm({ order, idempotencyKey, onReload }: OrderFormProps) {
 
     const cancelPath = order === undefined ? orderListPath() : `/ordenes/${order.id}`;
 
+    if (order !== undefined && isClosed(order)) {
+        return (
+            <>
+                <PageHeader title={`Editar ${order.number}`} back={{ to: cancelPath, label: order.number }} />
+                <EmptyState title={`Esta orden ya está ${STAGE_LABELS[order.status].toLowerCase()}.`}>
+                    Ya no se puede cambiar.
+                </EmptyState>
+            </>
+        );
+    }
+
     return (
         <>
             <PageHeader
@@ -169,10 +185,8 @@ function OrderForm({ order, idempotencyKey, onReload }: OrderFormProps) {
             />
 
             <form ref={form} onSubmit={submit} noValidate className="max-w-4xl space-y-6">
-                <FormErrorSummary error={error} shownFields={shownFields} />
-                {isApiError(error, 412) && onReload !== undefined && (
-                    <Button onClick={onReload}>Cargar la versión actual (se pierden estos cambios)</Button>
-                )}
+                <FormErrorSummary error={changed || missing ? null : error} shownFields={shownFields} />
+                {refresh !== undefined && <EditRecordNotice refresh={refresh} changed={changed} missing={missing} />}
 
                 <fieldset className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
                     <legend className="px-1 text-lg font-semibold">Vehículo</legend>
@@ -238,7 +252,7 @@ function OrderForm({ order, idempotencyKey, onReload }: OrderFormProps) {
 
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                     <LinkButton to={cancelPath}>Cancelar</LinkButton>
-                    <Button type="submit" variant="primary" disabled={pending}>
+                    <Button type="submit" variant="primary" disabled={pending || changed || missing}>
                         {pending ? 'Guardando…' : order === undefined ? 'Abrir la orden' : 'Guardar cambios'}
                     </Button>
                 </div>
