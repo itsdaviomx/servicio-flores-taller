@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Ícono genérico de la app (sin marca del taller). Los PNG de public/app-icons se generan de aquí. -->
+  <rect width="512" height="512" fill="#1d4ed8"/>
+  <g transform="translate(256 256) scale(1) translate(-276 -270)">
+    <path fill="#fff" d="M100 318V270q0-28 28-32l46-6 34-52q10-14 26-14h86q16 0 27 13l44 53 30 5q31 5 31 34v47q0 14-14 14H114q-14 0-14-14z"/>
+    <path fill="#1d4ed8" d="M222 232l26-40h22v40zm64 0v-40h28q8 0 13 6l28 34z"/>
+    <circle cx="178" cy="330" r="44" fill="#1d4ed8"/>
+    <circle cx="334" cy="330" r="44" fill="#1d4ed8"/>
+    <circle cx="178" cy="330" r="32" fill="#fff"/>
+    <circle cx="334" cy="330" r="32" fill="#fff"/>
+    <circle cx="178" cy="330" r="12" fill="#1d4ed8"/>
+    <circle cx="334" cy="330" r="12" fill="#1d4ed8"/>
+  </g>
+</svg>

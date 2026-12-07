@@ -10,6 +10,10 @@ return [
     // (10 dígitos) para llamar o escribir por WhatsApp. Sin teléfono, el
     // portal no muestra cómo contactar.
     'name' => env('WORKSHOP_NAME', env('APP_NAME', 'Taller')),
+
+    // Nombre bajo el ícono de la app instalada (iPad, celular): caben unas
+    // 12 letras. Sin él, el nombre completo.
+    'short_name' => env('WORKSHOP_SHORT_NAME') ?: env('WORKSHOP_NAME', env('APP_NAME', 'Taller')),
     'phone' => env('WORKSHOP_PHONE'),
 
     // Zona horaria del taller: define "hoy" (fecha de una cotización, folio
