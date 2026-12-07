@@ -291,4 +291,52 @@ describe('DELETE /customers/{id}', function () {
         $this->deleteJson("/api/v1/customers/{$customer->id}")->assertNotFound();
         $this->getJson('/api/v1/customers')->assertJsonPath('meta.total', 1);
     });
+
+    it('con una orden abierta responde 409 y no da de baja nada; cerrada, sí', function () {
+        $customer = CustomerRecord::factory()->create();
+        $vehicle = VehicleRecord::factory()->create(['customer_id' => $customer->id]);
+        $order = openOrderFor($vehicle->id, 1);
+
+        $this->deleteJson("/api/v1/customers/{$customer->id}")
+            ->assertConflict()
+            ->assertJsonPath('code', 'CUSTOMER_HAS_OPEN_WORK_ORDERS')
+            ->assertJsonPath('detail', 'Tiene 1 orden abierta (suya o de uno de sus vehículos): entrégala o cancélala antes de dar de baja al cliente.');
+
+        $this->assertNotSoftDeleted($customer);
+        $this->assertNotSoftDeleted($vehicle);
+
+        $this->postJson("/api/v1/work-orders/{$order}/status-changes", ['status' => 'cancelled', 'note' => 'No dejó el carro'], ['If-Match' => '"v1"'])
+            ->assertOk();
+
+        $this->deleteJson("/api/v1/customers/{$customer->id}")->assertNoContent();
+        $this->assertSoftDeleted($vehicle);
+    });
+
+    it('cuenta la orden abierta de un vehículo que compró, aunque siga a nombre del dueño anterior', function () {
+        $seller = CustomerRecord::factory()->create();
+        $buyer = CustomerRecord::factory()->create();
+        $vehicle = VehicleRecord::factory()->create(['customer_id' => $seller->id]);
+        openOrderFor($vehicle->id, 1);
+        openOrderFor(VehicleRecord::factory()->create(['customer_id' => $seller->id])->id, 2);
+
+        mergePatch("/api/v1/vehicles/{$vehicle->id}", ['customerId' => $buyer->id])->assertOk();
+
+        $this->deleteJson("/api/v1/customers/{$buyer->id}")
+            ->assertConflict()
+            ->assertJsonPath('code', 'CUSTOMER_HAS_OPEN_WORK_ORDERS');
+        $this->deleteJson("/api/v1/customers/{$seller->id}")
+            ->assertConflict()
+            ->assertJsonPath('detail', 'Tiene 2 órdenes abiertas (suyas o de sus vehículos): entrégalas o cancélalas antes de dar de baja al cliente.');
+
+        // Las de otros clientes no cuentan.
+        $this->deleteJson('/api/v1/customers/'.CustomerRecord::factory()->create()->id)->assertNoContent();
+    });
 });
+
+/** Recibe el carro: abre una orden y devuelve su ID. */
+function openOrderFor(string $vehicleId, int $key): string
+{
+    return test()->postJson('/api/v1/work-orders', ['vehicleId' => $vehicleId], [
+        'Idempotency-Key' => sprintf('0193a6f9-0000-7000-8000-%012d', $key),
+    ])->assertCreated()->json('data.id');
+}

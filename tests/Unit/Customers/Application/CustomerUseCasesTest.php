@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Tests\Support\FakeOpenWorkOrders;
 use Tests\Support\Ids;
 use Tests\Support\InMemoryCustomerRepository;
 use Tests\Support\InMemoryVehicleRepository;
@@ -14,6 +15,7 @@ use Workshop\Customers\Application\PatchCustomer;
 use Workshop\Customers\Application\PutCustomer;
 use Workshop\Customers\Application\RegisterCustomer;
 use Workshop\Customers\Domain\Customer;
+use Workshop\Customers\Domain\CustomerConflict;
 use Workshop\Customers\Domain\CustomerDetails;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\CustomerNotFound;
@@ -165,7 +167,7 @@ describe('DeleteCustomer', function () {
         $transaction = new RecordingTransactionRunner;
         $audit = new MemoryAuditTrail;
 
-        (new DeleteCustomer($this->customers, $this->vehicles, $transaction, $audit))->handle(CustomerId::fromString(Ids::JUAN));
+        (new DeleteCustomer($this->customers, $this->vehicles, new FakeOpenWorkOrders, $transaction, $audit))->handle(CustomerId::fromString(Ids::JUAN));
 
         expect($transaction->runs)->toBe(1)
             ->and($audit->only())->toEqual(new AuditEntry(AuditEntity::Customer, Ids::JUAN, AuditAction::Deleted, subject: 'Juan Pérez'))
@@ -174,10 +176,35 @@ describe('DeleteCustomer', function () {
             ->and($this->vehicles->stored(Ids::AVEO))->not->toBeNull();
     });
 
+    it('con órdenes abiertas responde 409 y no da de baja nada', function (int $open, string $message) {
+        $this->vehicles->save(Vehicle::register(VehicleId::fromString(Ids::VERSA), CustomerId::fromString(Ids::JUAN), new VehicleDetails('Nissan', 'Versa')));
+        $transaction = new RecordingTransactionRunner;
+        $audit = new MemoryAuditTrail;
+        $delete = new DeleteCustomer($this->customers, $this->vehicles, new FakeOpenWorkOrders([Ids::JUAN => $open]), $transaction, $audit);
+
+        try {
+            $delete->handle(CustomerId::fromString(Ids::JUAN));
+        } catch (CustomerConflict $conflict) {
+            expect($conflict->errorCode())->toBe('CUSTOMER_HAS_OPEN_WORK_ORDERS')
+                ->and($conflict->getMessage())->toBe($message)
+                ->and($transaction->runs)->toBe(0)
+                ->and($audit->entries)->toBe([])
+                ->and($this->customers->wasDeleted(CustomerId::fromString(Ids::JUAN)))->toBeFalse()
+                ->and($this->vehicles->stored(Ids::VERSA))->not->toBeNull();
+
+            return;
+        }
+
+        throw new LogicException('Se esperaba CustomerConflict.');
+    })->with([
+        'una' => [1, 'Tiene 1 orden abierta (suya o de uno de sus vehículos): entrégala o cancélala antes de dar de baja al cliente.'],
+        'varias' => [2, 'Tiene 2 órdenes abiertas (suyas o de sus vehículos): entrégalas o cancélalas antes de dar de baja al cliente.'],
+    ]);
+
     it('avisa si el cliente no existe, sin abrir transacción', function () {
         $transaction = new RecordingTransactionRunner;
 
-        expect(fn () => (new DeleteCustomer($this->customers, $this->vehicles, $transaction, new MemoryAuditTrail))->handle(CustomerId::fromString(Ids::ANA)))
+        expect(fn () => (new DeleteCustomer($this->customers, $this->vehicles, new FakeOpenWorkOrders, $transaction, new MemoryAuditTrail))->handle(CustomerId::fromString(Ids::ANA)))
             ->toThrow(CustomerNotFound::class)
             ->and($transaction->runs)->toBe(0);
     });

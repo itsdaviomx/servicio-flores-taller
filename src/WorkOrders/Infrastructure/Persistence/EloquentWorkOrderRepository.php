@@ -6,6 +6,7 @@ namespace Workshop\WorkOrders\Infrastructure\Persistence;
 
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
@@ -50,6 +51,21 @@ final readonly class EloquentWorkOrderRepository implements WorkOrderRepository
         $number = WorkOrderRecord::query()->where('quote_id', $quoteId->toString())->value('number');
 
         return is_string($number) ? WorkOrderNumber::fromString($number) : null;
+    }
+
+    public function countOpenForCustomer(CustomerId $customerId): int
+    {
+        $id = $customerId->toString();
+
+        return WorkOrderRecord::query()
+            ->whereIn('status', array_map(fn (WorkOrderStatus $status): string => $status->value, WorkOrderStatus::open()))
+            ->where(function (Builder $query) use ($id): void {
+                $query->where('customer_id', $id)->orWhereIn(
+                    'vehicle_id',
+                    $this->connection->table('vehicles')->select('id')->where('customer_id', $id)->whereNull('deleted_at'),
+                );
+            })
+            ->count();
     }
 
     public function save(WorkOrder $order): void

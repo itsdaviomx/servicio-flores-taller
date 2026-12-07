@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Workshop\WorkOrders\Domain;
 
+use Workshop\Customers\Domain\CustomerId;
 use Workshop\Quotes\Domain\QuoteId;
 
 /** Puerto de salida: persistencia de órdenes con sus partidas e historial de etapas. */
@@ -13,6 +14,12 @@ interface WorkOrderRepository
 
     /** Folio de la orden que salió de una cotización, si ya se convirtió. */
     public function numberForQuote(QuoteId $quoteId): ?WorkOrderNumber;
+
+    /**
+     * Órdenes abiertas a nombre del cliente o de los vehículos que hoy son
+     * suyos (la orden conserva al dueño de cuando se abrió).
+     */
+    public function countOpenForCustomer(CustomerId $customerId): int;
 
     /**
      * Alta (versión 1) o cambio, con los pasos nuevos del historial. Un
