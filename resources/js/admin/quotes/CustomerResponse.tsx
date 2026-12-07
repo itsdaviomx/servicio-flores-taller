@@ -1,15 +1,16 @@
 import { useState } from 'react';
 
 import { isApiError } from '@/shared/api/client';
-import { formatDateTime, formatMoney } from '@/shared/format';
+import { formatCalendarDate, formatDateTime, formatMoney } from '@/shared/format';
 import { Button } from '@/shared/ui/Button';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { TextAreaField } from '@/shared/ui/fields';
+import { LinkButton } from '@/shared/ui/LinkButton';
 import { Banner } from '@/shared/ui/states';
 import { uuidv7 } from '@/shared/uuid';
 
 import { useDecideQuote, type DecisionOutcome, type Quote, type QuoteDecision } from './api';
-import { allowsChanges, Section } from './parts';
+import { allowsChanges, isOutOfValidity, Section } from './parts';
 
 const CHANNEL_LABELS: Record<QuoteDecision['channel'], string> = {
     in_person: 'En persona',
@@ -35,6 +36,10 @@ export function CustomerResponse({ quote, onReload }: { quote: Quote; onReload: 
 
     if (!allowsChanges(quote)) {
         return null;
+    }
+
+    if (isOutOfValidity(quote) && quote.validUntil !== null) {
+        return <OutOfValidity quote={quote} validUntil={quote.validUntil} />;
     }
 
     const hasItems = (quote.items ?? []).length > 0;
@@ -121,6 +126,21 @@ export function CustomerResponse({ quote, onReload }: { quote: Quote; onReload: 
                     </div>
                 )}
             </ConfirmDialog>
+        </Section>
+    );
+}
+
+/** Ya no se registra la respuesta: el servidor respondería 409 QUOTE_LOCKED. */
+function OutOfValidity({ quote, validUntil }: { quote: Quote; validUntil: string }) {
+    return (
+        <Section title="Respuesta del cliente">
+            <p className="text-slate-700">
+                Venció el {formatCalendarDate(validUntil)}: ya no se puede registrar si la acepta o la rechaza. Si el
+                cliente todavía la quiere, cambia la vigencia.
+            </p>
+            <div className="mt-4">
+                <LinkButton to={`/cotizaciones/${quote.id}/editar`}>Cambiar la vigencia</LinkButton>
+            </div>
         </Section>
     );
 }

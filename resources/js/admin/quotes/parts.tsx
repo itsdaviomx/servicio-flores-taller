@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { isPastValidity } from '@/shared/validity';
+
 import type { Quote, QuoteStatus } from './api';
 
 export const STATUS_LABELS: Record<QuoteStatus, string> = {
@@ -29,6 +31,14 @@ export function QuoteStatusBadge({ status }: { status: QuoteStatus }) {
 /** Solo borradores y enviadas admiten cambios (docs/api.md). */
 export function allowsChanges(quote: Pick<Quote, 'status'>): boolean {
     return quote.status === 'draft' || quote.status === 'sent';
+}
+
+/**
+ * Abierta pero fuera de su vigencia: sigue como enviada (nada la marca al
+ * pasar la fecha), admite cambios y ya no se acepta ni se rechaza.
+ */
+export function isOutOfValidity(quote: Pick<Quote, 'status' | 'validUntil'>, today?: string): boolean {
+    return allowsChanges(quote) && isPastValidity(quote.validUntil, today);
 }
 
 /** "Nissan Versa 2019" con lo que traiga la cotización. */
