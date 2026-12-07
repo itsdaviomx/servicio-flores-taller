@@ -16,7 +16,8 @@ Base MySQL 8 / MariaDB, `utf8mb4`. Tablas y columnas en inglés `snake_case`
 5. **Totales guardados** y recalculados por el backend al cambiar partidas.
 6. **`version`** en cotizaciones, órdenes, pagos y asignaciones para concurrencia optimista (`ETag`).
 7. **Borrado lógico** (`deleted_at`) en todo lo que tiene historial.
-8. **Bitácora** para precios, pagos, estados, asignaciones y cancelaciones.
+8. **Bitácora** para precios, pagos, decisiones del cliente, lo acordado con
+   colaboradores, cancelaciones y bajas.
 
 ## Diagrama
 
@@ -190,8 +191,8 @@ Igual que `quote_items`, con `work_order_id`.
 | created_at | datetime | |
 
 Solo se inserta. El `id` autoincremental da el orden de los pasos (índice
-`(work_order_id, id)`). Quién hizo cada cambio quedará en `audit_logs`
-cuando llegue la bitácora.
+`(work_order_id, id)`). La cancelación también queda en `audit_logs`, con
+quién la hizo; los demás pasos no van a la bitácora.
 
 ### `collaborators`
 | Columna | Tipo | Notas |
@@ -312,14 +313,35 @@ de la orden muestra la cotización de la que salió.
 ### `audit_logs`
 | Columna | Tipo | Notas |
 |---|---|---|
-| id | bigint PK | |
-| user_id | bigint FK null | `null` = acción desde el portal |
-| entity | varchar(40) | `payment`, `work_order`, `quote`… |
+| id | bigint PK | da el orden |
+| actor | varchar(10) | `user` (alguien del taller), `portal` (el cliente desde su link) o `system` (consola) |
+| user_id | bigint FK null | quién, si `actor = user`; `RESTRICT` |
+| entity | varchar(40) | `payment`, `quote`, `work_order`, `assignment`, `portal_link`, `photo`, `customer`, `vehicle` |
 | entity_id | varchar(36) | |
-| action | varchar(40) | `created`, `price_changed`, `cancelled`… |
-| changes | json null | antes / después |
-| correlation_id | char(36) null | liga con los logs |
-| created_at | datetime | |
+| action | varchar(40) | `created`, `updated`, `deleted`, `cancelled`, `accepted`, `rejected`, `revoked` |
+| subject | varchar(200) null | cómo se llamaba lo que cambió (folio, nombre, vehículo, monto), por si después se borra |
+| work_order_id | uuid null | la orden a la que pertenece; sin llave foránea |
+| quote_id | uuid null | la cotización a la que pertenece; sin llave foránea |
+| changes | json null | `[{"field", "from", "to"}]`, valores como texto |
+| correlation_id | char(36) null | el `X-Correlation-Id` de la petición: liga con los logs |
+| created_at | datetime | UTC |
+
+Solo se inserta: no hay forma de editar ni borrar un renglón. Cada caso de
+uso lo escribe con el puerto `AuditTrail`, en la misma transacción que el
+cambio; si la bitácora falla, el cambio tampoco queda. Quién lo hizo y la
+petición los pone el adaptador, no el caso de uso.
+
+Qué se anota (el detalle de `changes` está en [api.md](api.md#inicio-reportes-y-bitácora)):
+pagos (alta, corrección, cancelación); precio de cotizaciones y órdenes
+(partidas, descuento y total: las notas y fechas no); decisiones del cliente,
+en persona o desde el portal; altas y cancelación de órdenes; lo acordado con
+colaboradores; links del portal generados y revocados; bajas de
+cotizaciones, clientes, vehículos y fotos.
+
+`work_order_id` y `quote_id` alimentan la sección "Cambios" de cada ficha.
+No tienen llave foránea a propósito: la bitácora no impide borrar y se
+conserva aunque lo demás se borre. Índices: `(entity, entity_id, id)`,
+`(work_order_id, id)`, `(quote_id, id)` y `created_at` (filtro por fechas).
 
 ### `idempotency_keys`
 | Columna | Tipo | Notas |

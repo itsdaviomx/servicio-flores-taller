@@ -772,7 +772,7 @@ nada.
 |---|---|---|
 | `GET` | `/dashboard` | Los números del Inicio, calculados para hoy en el taller (ver abajo) |
 | `GET` | `/reports/payments?month=2026-12` | Ingresos del mes con IVA desglosado; JSON o CSV según `Accept` (ver [Pagos](#pagos)) |
-| `GET` | `/audit-logs` | Bitácora; `filter[entity]`, `filter[entityId]` |
+| `GET` | `/audit-logs` | Bitácora, de la más reciente a la más vieja (ver abajo) |
 
 **Tablero de Inicio.** `GET /dashboard` responde solo números, con el día
 del taller (`America/Mexico_City`) en `date`; las listas del Inicio se piden
@@ -808,6 +808,70 @@ saldo: `filter[status]=delivered&filter[owing]=true`).
     "receivable": { "amount": "18450.00", "orders": 5 },
     "deliveredOwing": { "amount": "1500.00", "orders": 1 }
   }
+}
+```
+
+**Bitácora.** `GET /audit-logs` es de solo lectura: los renglones los deja
+cada caso de uso dentro de la misma transacción que el cambio (si no se
+puede anotar, el cambio tampoco se guarda). Se anota lo que mueve dinero o
+decide algo:
+
+| `entity` | `action` | Qué guarda en `changes` |
+|---|---|---|
+| `payment` | `created`, `updated`, `cancelled` | Monto, fecha, forma de pago, anticipo, factura y notas; al cancelar, `reason` |
+| `quote` | `created`, `updated`, `accepted`, `rejected`, `deleted` | Partidas, descuento y total (las condiciones y notas no cuentan); la decisión, con `channel`, `total` y `reason` |
+| `work_order` | `created`, `updated`, `cancelled` | Partidas, descuento y total; al cancelar, `status` y `note`. Los demás cambios de etapa están en `/status-changes` |
+| `assignment` | `created`, `updated`, `cancelled` | Lo acordado: `collaborator` (nombre), `scope` y `agreedCost`; al cancelar, `reason` |
+| `portal_link` | `created`, `revoked` | — |
+| `photo` | `deleted` | `kind` |
+| `customer`, `vehicle` | `deleted` | — (el nombre va en `subject`) |
+
+Filtros (todos opcionales, se suman):
+
+- `filter[entity]`: uno o varios, separados por coma (`customer,vehicle`).
+- `filter[entityId]`, `filter[workOrderId]`, `filter[quoteId]`: UUID. Los
+  de orden y cotización traen todo lo que les pasó, también a sus pagos,
+  colaboradores, links y fotos; una orden que salió de una cotización
+  aparece también en la de la cotización.
+- `filter[from]` y `filter[to]` (`AAAA-MM-DD`, incluidos): días del taller
+  (`America/Mexico_City`), no de UTC. `to` antes que `from` → `400`.
+
+`sort=createdAt` o `-createdAt` (defecto). Sin `q`.
+
+- `actor.type`: `user` (alguien del taller; `name` es su nombre), `portal`
+  (el cliente desde su link, sin nombre) o `system` (consola).
+- `subject`: cómo se llamaba lo que cambió, para leerlo aunque después se
+  borre: folio, nombre del cliente, vehículo, colaborador o el monto del pago.
+- `changes`: los campos que cambiaron, como texto. Dinero en decimal
+  (`"1500.00"`), fechas `AAAA-MM-DD`, sí/no como `"true"`/`"false"`, catálogos
+  con su valor de la API (`cash`, `in_person`). Las partidas van legibles, una
+  por renglón (`"2 × Pintar cofre: $3,000.00"`). `from: null` es un alta o
+  un campo vacío; `to: null`, una baja o un campo que se quitó.
+- `correlationId`: el `X-Correlation-Id` de la petición que hizo el cambio,
+  para buscarla en el log.
+
+```json
+{
+  "data": [
+    {
+      "id": 42,
+      "entity": "payment",
+      "entityId": "0193a6f3-6b1e-7c2d-9a4f-2b7c8d9e0f1a",
+      "action": "updated",
+      "subject": "$1,500.00",
+      "actor": { "type": "user", "name": "Rosa Díaz" },
+      "workOrder": { "id": "0193a6f2-1c3d-7e4f-8a9b-0c1d2e3f4a5b", "number": "ORD-2026-0001" },
+      "quote": null,
+      "changes": [
+        { "field": "method", "from": "cash", "to": "transfer" },
+        { "field": "invoiceNumber", "from": null, "to": "F-88" }
+      ],
+      "correlationId": "0193a6f3-7d2e-7f3a-8b4c-5d6e7f8a9b0c",
+      "createdAt": "2026-12-05T16:30:00+00:00"
+    }
+  ],
+  "meta": { "currentPage": 1, "perPage": 20, "total": 1, "lastPage": 1 },
+  "links": { "first": "…", "prev": null, "next": null, "last": "…" }
 }
 ```
 
