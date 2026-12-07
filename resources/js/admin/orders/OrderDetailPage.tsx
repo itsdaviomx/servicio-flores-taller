@@ -15,6 +15,7 @@ import { flash, useFlash } from '../flash';
 import { BALANCE_TONES, balanceLabel, balanceState } from '../payments/parts';
 import { PaymentsSection } from '../payments/PaymentsSection';
 import { PhotosSection } from '../photos/PhotosSection';
+import { PortalLinksSection } from '../portal/PortalLinksSection';
 import { quoteVehicleTitle, Section } from '../quotes/parts';
 import type { PhotoKind } from '../photos/api';
 import { useOrder, type WorkOrder } from './api';
@@ -175,6 +176,13 @@ function OrderDetail({ order, onReload }: { order: WorkOrder; onReload: () => vo
                     owner={{ type: 'order', id: order.id }}
                     defaultKind={photoKindFor(order)}
                     sourceQuoteId={order.quoteId}
+                />
+
+                <PortalLinksSection
+                    owner={{ type: 'order', id: order.id }}
+                    customerId={order.customerId}
+                    number={order.number}
+                    vehicle={quoteVehicleTitle(order)}
                 />
 
                 <AssignmentsSection order={order} />
