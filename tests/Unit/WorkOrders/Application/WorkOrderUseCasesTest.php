@@ -8,12 +8,15 @@ use Tests\Support\FixedClock;
 use Tests\Support\Ids;
 use Tests\Support\InMemoryWorkOrderNumbers;
 use Tests\Support\InMemoryWorkOrderRepository;
+use Tests\Support\MemoryAuditTrail;
 use Tests\Support\RecordingTransactionRunner;
 use Tests\Support\SequentialIdGenerator;
 use Workshop\Customers\Domain\CustomerId;
 use Workshop\Customers\Domain\VehicleId;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteNotFound;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
 use Workshop\Shared\Domain\Money;
 use Workshop\Shared\Domain\Quantity;
 use Workshop\Shared\Domain\VersionConflict;
@@ -62,14 +65,15 @@ beforeEach(function () {
     );
     $this->clock = new FixedClock('2026-12-05', '10:30:00');
     $this->transaction = new RecordingTransactionRunner;
+    $this->audit = new MemoryAuditTrail;
     $this->parser = new WorkOrderItemsParser($this->references);
     $this->register = new RegisterWorkOrder(
         $this->orders, $this->references, $this->parser, new InMemoryWorkOrderNumbers,
-        new SequentialIdGenerator(Ids::ORDER, Ids::OTHER_ORDER), $this->clock, $this->transaction,
+        new SequentialIdGenerator(Ids::ORDER, Ids::OTHER_ORDER), $this->clock, $this->transaction, $this->audit,
     );
     $this->convert = new ConvertQuoteToWorkOrder(
         $this->references, $this->orders, $this->references, new InMemoryWorkOrderNumbers,
-        new SequentialIdGenerator(Ids::ORDER, Ids::OTHER_ORDER), $this->clock, $this->transaction,
+        new SequentialIdGenerator(Ids::ORDER, Ids::OTHER_ORDER), $this->clock, $this->transaction, $this->audit,
     );
     $this->id = WorkOrderId::fromString(Ids::ORDER);
 });
@@ -156,8 +160,8 @@ describe('ConvertQuoteToWorkOrder', function () {
 describe('PatchWorkOrder y ReplaceWorkOrderItems', function () {
     beforeEach(function () {
         $this->register->handle(new WorkOrderInput(Ids::VERSA, new WorkOrderDetailsInput(mileage: 50000), [orderLine('1000')]));
-        $this->patch = new PatchWorkOrder($this->orders, $this->parser);
-        $this->replace = new ReplaceWorkOrderItems($this->orders, $this->parser);
+        $this->patch = new PatchWorkOrder($this->orders, $this->parser, $this->transaction, $this->audit);
+        $this->replace = new ReplaceWorkOrderItems($this->orders, $this->parser, $this->transaction, $this->audit);
     });
 
     it('cambia solo lo que llega y sube la versión', function () {
@@ -190,7 +194,7 @@ describe('ChangeWorkOrderStatus', function () {
     beforeEach(function () {
         $this->register->handle(new WorkOrderInput(Ids::VERSA));
         $this->whereabouts = new FakeVehicleWhereabouts;
-        $this->change = new ChangeWorkOrderStatus($this->orders, $this->whereabouts, $this->clock);
+        $this->change = new ChangeWorkOrderStatus($this->orders, $this->whereabouts, $this->clock, $this->transaction, $this->audit);
     });
 
     it('registra la etapa y la espera en el historial', function () {
@@ -241,5 +245,57 @@ describe('ChangeWorkOrderStatus', function () {
         expect($this->orders->stored(Ids::ORDER)?->deliveredAt())->toEqual($this->clock->now())
             ->and(fn () => $this->change->handle($this->id, 2, new StatusChangeInput('ready', note: 'Regresó')))
             ->toThrow(WorkOrderConflict::class, 'La orden ya está entregada; no se puede cambiar.');
+    });
+});
+
+describe('bitácora de órdenes', function () {
+    it('anota el alta de una orden con su precio, con el folio como nombre', function () {
+        $this->register->handle(new WorkOrderInput(Ids::JETTA, new WorkOrderDetailsInput(discount: '100'), [orderLine('300', '2', 'Pulido de faros')]));
+        $entry = $this->audit->only();
+
+        expect($entry->entity)->toBe(AuditEntity::WorkOrder)
+            ->and($entry->action)->toBe(AuditAction::Created)
+            ->and($entry->subject)->toBe('ORD-2026-0001')
+            ->and($entry->workOrderId)->toBe(Ids::ORDER)
+            ->and($entry->quoteId)->toBeNull()
+            ->and(MemoryAuditTrail::changes($entry))->toBe([
+                'items' => [null, '2 × Pulido de faros: $600.00'],
+                'discount' => [null, '100.00'],
+                'total' => [null, '500.00'],
+            ]);
+    });
+
+    it('la orden que sale de una cotización también queda en los cambios de la cotización', function () {
+        $this->convert->handle(QuoteId::fromString(Ids::QUOTE), new WorkOrderDetailsInput);
+
+        expect($this->audit->only()->quoteId)->toBe(Ids::QUOTE)
+            ->and($this->audit->only()->workOrderId)->toBe(Ids::ORDER);
+    });
+
+    it('anota los cambios de partidas, pero no los de fechas o kilometraje', function () {
+        $this->register->handle(new WorkOrderInput(Ids::VERSA, items: [orderLine('1000')]));
+        (new PatchWorkOrder($this->orders, $this->parser, $this->transaction, $this->audit))->handle($this->id, 1, ['mileage' => 98000]);
+        (new ReplaceWorkOrderItems($this->orders, $this->parser, $this->transaction, $this->audit))->handle($this->id, 2, [orderLine('1200')]);
+
+        expect($this->audit->entries)->toHaveCount(2)
+            ->and($this->audit->entries[1]->action)->toBe(AuditAction::Updated)
+            ->and(MemoryAuditTrail::changes($this->audit->entries[1]))->toBe([
+                'items' => ['1 × Pintura de cofre: $1,000.00', '1 × Pintura de cofre: $1,200.00'],
+                'total' => ['1000.00', '1200.00'],
+            ]);
+    });
+
+    it('de los cambios de etapa solo anota la cancelación, con su motivo', function () {
+        $this->register->handle(new WorkOrderInput(Ids::VERSA));
+        $change = new ChangeWorkOrderStatus($this->orders, new FakeVehicleWhereabouts, $this->clock, $this->transaction, $this->audit);
+        $change->handle($this->id, 1, new StatusChangeInput('bodywork'));
+        $change->handle($this->id, 2, new StatusChangeInput('cancelled', note: 'Se lo llevó a otro taller'));
+
+        expect($this->audit->entries)->toHaveCount(2)
+            ->and($this->audit->entries[1]->action)->toBe(AuditAction::Cancelled)
+            ->and(MemoryAuditTrail::changes($this->audit->entries[1]))->toBe([
+                'status' => ['bodywork', 'cancelled'],
+                'note' => [null, 'Se lo llevó a otro taller'],
+            ]);
     });
 });

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Tests\Support\Ids;
 use Tests\Support\InMemoryCustomerRepository;
 use Tests\Support\InMemoryVehicleRepository;
+use Tests\Support\MemoryAuditTrail;
+use Tests\Support\RecordingTransactionRunner;
 use Tests\Support\SequentialIdGenerator;
 use Workshop\Customers\Application\DeleteVehicle;
 use Workshop\Customers\Application\PatchVehicle;
@@ -20,6 +22,8 @@ use Workshop\Customers\Domain\Vehicle;
 use Workshop\Customers\Domain\VehicleDetails;
 use Workshop\Customers\Domain\VehicleId;
 use Workshop\Customers\Domain\VehicleNotFound;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
 
 beforeEach(function () {
     $this->customers = new InMemoryCustomerRepository;
@@ -140,14 +144,19 @@ describe('PutVehicle', function () {
 });
 
 describe('DeleteVehicle', function () {
-    it('da de baja el vehículo', function () {
-        (new DeleteVehicle($this->vehicles))->handle(VehicleId::fromString(Ids::VERSA));
+    it('da de baja el vehículo y lo anota en la bitácora con su descripción', function () {
+        $audit = new MemoryAuditTrail;
+
+        (new DeleteVehicle($this->vehicles, new RecordingTransactionRunner, $audit))->handle(VehicleId::fromString(Ids::VERSA));
 
         expect($this->vehicles->wasDeleted(VehicleId::fromString(Ids::VERSA)))->toBeTrue()
-            ->and($this->vehicles->count())->toBe(0);
+            ->and($this->vehicles->count())->toBe(0)
+            ->and($audit->only()->entity)->toBe(AuditEntity::Vehicle)
+            ->and($audit->only()->action)->toBe(AuditAction::Deleted)
+            ->and($audit->only()->subject)->toStartWith('Nissan Versa 2019 · ');
     });
 
     it('avisa si el vehículo no existe', function () {
-        (new DeleteVehicle($this->vehicles))->handle(VehicleId::fromString(Ids::MISSING));
+        (new DeleteVehicle($this->vehicles, new RecordingTransactionRunner, new MemoryAuditTrail))->handle(VehicleId::fromString(Ids::MISSING));
     })->throws(VehicleNotFound::class);
 });

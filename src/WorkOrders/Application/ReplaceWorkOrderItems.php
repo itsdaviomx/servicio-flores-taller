@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Workshop\WorkOrders\Application;
 
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\FieldParser;
+use Workshop\Shared\Application\TransactionRunner;
 use Workshop\WorkOrders\Domain\WorkOrderId;
 use Workshop\WorkOrders\Domain\WorkOrderNotFound;
 use Workshop\WorkOrders\Domain\WorkOrderRepository;
@@ -15,6 +19,8 @@ final readonly class ReplaceWorkOrderItems
     public function __construct(
         private WorkOrderRepository $orders,
         private WorkOrderItemsParser $parser,
+        private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     /** @param  list<WorkOrderItemInput>  $inputs */
@@ -35,7 +41,17 @@ final readonly class ReplaceWorkOrderItems
         $fields->throwIfInvalid();
         assert($items !== null);
 
+        $before = WorkOrderAudit::snapshot($order);
         $order->revise($order->details(), $items);
-        $this->orders->save($order);
+        $diff = AuditChange::between($before, WorkOrderAudit::snapshot($order));
+
+        $this->transaction->run(function () use ($order, $diff): void {
+            $this->orders->save($order);
+
+            // Las mismas partidas de nuevo no dejan renglón.
+            if ($diff !== []) {
+                $this->audit->record(WorkOrderAudit::entry($order, AuditAction::Updated, $diff));
+            }
+        });
     }
 }

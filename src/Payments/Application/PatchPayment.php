@@ -7,8 +7,12 @@ namespace Workshop\Payments\Application;
 use Workshop\Payments\Domain\PaymentId;
 use Workshop\Payments\Domain\PaymentNotFound;
 use Workshop\Payments\Domain\PaymentRepository;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
+use Workshop\Shared\Application\TransactionRunner;
 
 /**
  * Corrige fecha, forma de pago, anticipo, factura o notas de la versión que
@@ -19,6 +23,8 @@ final readonly class PatchPayment
     public function __construct(
         private PaymentRepository $payments,
         private Clock $clock,
+        private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     /** @param  array<string, mixed>  $changes  JSON Merge Patch */
@@ -35,7 +41,16 @@ final readonly class PatchPayment
         $fields->throwIfInvalid();
         assert($details !== null);
 
+        $before = PaymentAudit::snapshot($payment);
         $payment->revise($details, $today);
-        $this->payments->save($payment);
+        $diff = AuditChange::between($before, PaymentAudit::snapshot($payment));
+
+        $this->transaction->run(function () use ($payment, $diff): void {
+            $this->payments->save($payment);
+
+            if ($diff !== []) {
+                $this->audit->record(PaymentAudit::entry($payment, AuditAction::Updated, $diff));
+            }
+        });
     }
 }

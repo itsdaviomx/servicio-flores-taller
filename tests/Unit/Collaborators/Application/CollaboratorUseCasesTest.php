@@ -7,7 +7,10 @@ use Tests\Support\FixedClock;
 use Tests\Support\Ids;
 use Tests\Support\InMemoryAssignmentRepository;
 use Tests\Support\InMemoryCollaboratorRepository;
+use Tests\Support\MemoryAuditTrail;
+use Tests\Support\RecordingTransactionRunner;
 use Tests\Support\SequentialIdGenerator;
+use Workshop\Collaborators\Application\AssignmentAudit;
 use Workshop\Collaborators\Application\AssignmentGuards;
 use Workshop\Collaborators\Application\AssignmentInput;
 use Workshop\Collaborators\Application\AssignWork;
@@ -25,6 +28,8 @@ use Workshop\Collaborators\Domain\CollaboratorConflict;
 use Workshop\Collaborators\Domain\CollaboratorId;
 use Workshop\Collaborators\Domain\CollaboratorNotFound;
 use Workshop\Collaborators\Domain\Specialty;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditEntity;
 use Workshop\Shared\Domain\VersionConflict;
 use Workshop\WorkOrders\Domain\WorkOrderId;
 use Workshop\WorkOrders\Domain\WorkOrderNotFound;
@@ -60,10 +65,13 @@ beforeEach(function () {
         new CollaboratorInput(contactName: 'Luis Gómez', specialty: 'upholstery', active: false),
     );
 
-    $this->assign = new AssignWork($this->orders, $this->assignments, $guards, new SequentialIdGenerator(Ids::ASSIGNMENT, Ids::OTHER_ASSIGNMENT), $this->clock);
-    $this->patch = new PatchAssignment($this->assignments, $this->orders, $guards, $this->clock);
+    $this->audit = new MemoryAuditTrail;
+    $transaction = new RecordingTransactionRunner;
+    $audit = new AssignmentAudit($this->collaborators, $this->audit);
+    $this->assign = new AssignWork($this->orders, $this->assignments, $guards, new SequentialIdGenerator(Ids::ASSIGNMENT, Ids::OTHER_ASSIGNMENT), $this->clock, $transaction, $audit);
+    $this->patch = new PatchAssignment($this->assignments, $this->orders, $guards, $this->clock, $transaction, $audit);
     $this->finish = new FinishAssignment($this->assignments, $this->clock);
-    $this->cancel = new CancelAssignment($this->assignments, $this->clock);
+    $this->cancel = new CancelAssignment($this->assignments, $this->clock, $transaction, $audit);
     $this->order = WorkOrderId::fromString(Ids::ORDER);
     $this->id = AssignmentId::fromString(Ids::ASSIGNMENT);
 });
@@ -243,5 +251,41 @@ describe('Terminar y cancelar', function () {
 
         expect(fn () => $this->finish->handle($this->id, 3, null))->toThrow(VersionConflict::class)
             ->and(fn () => $this->cancel->handle($this->id, 3, 'x'))->toThrow(VersionConflict::class);
+    });
+});
+
+describe('bitácora de trabajos con colaboradores', function () {
+    beforeEach(function () {
+        $this->assign->handle($this->order, sendOut());
+    });
+
+    it('anota lo acordado al mandar el trabajo, con el nombre del colaborador', function () {
+        $entry = $this->audit->only();
+
+        expect($entry->entity)->toBe(AuditEntity::Assignment)
+            ->and($entry->action)->toBe(AuditAction::Created)
+            ->and($entry->subject)->toBe('Pinturas Ramírez (Pedro Ramírez)')
+            ->and($entry->workOrderId)->toBe(Ids::ORDER)
+            ->and(MemoryAuditTrail::changes($entry))->toBe([
+                'collaborator' => [null, 'Pinturas Ramírez (Pedro Ramírez)'],
+                'scope' => [null, 'Pintar cofre'],
+                'agreedCost' => [null, '2500.00'],
+            ]);
+    });
+
+    it('anota cambios de lo acordado, no de notas o fechas', function () {
+        $this->patch->handle($this->id, 1, ['notes' => 'Lleva la pintura', 'expectedBackOn' => '2026-12-10']);
+        $this->patch->handle($this->id, 2, ['agreedCost' => '2800']);
+
+        expect($this->audit->entries)->toHaveCount(2)
+            ->and($this->audit->entries[1]->action)->toBe(AuditAction::Updated)
+            ->and(MemoryAuditTrail::changes($this->audit->entries[1]))->toBe(['agreedCost' => ['2500.00', '2800.00']]);
+    });
+
+    it('anota la cancelación con su motivo', function () {
+        $this->cancel->handle($this->id, 1, 'Ya no se pinta');
+
+        expect($this->audit->entries[1]->action)->toBe(AuditAction::Cancelled)
+            ->and(MemoryAuditTrail::changes($this->audit->entries[1]))->toBe(['reason' => [null, 'Ya no se pinta']]);
     });
 });

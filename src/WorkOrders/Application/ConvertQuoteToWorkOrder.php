@@ -6,6 +6,9 @@ namespace Workshop\WorkOrders\Application;
 
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteNotFound;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\Clock;
 use Workshop\Shared\Application\FieldParser;
 use Workshop\Shared\Application\IdGenerator;
@@ -30,6 +33,7 @@ final readonly class ConvertQuoteToWorkOrder
         private IdGenerator $ids,
         private Clock $clock,
         private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     /** @param  WorkOrderDetailsInput  $reception  sin descuento: se copia el de la cotización */
@@ -60,7 +64,7 @@ final readonly class ConvertQuoteToWorkOrder
 
         $this->transaction->run(function () use ($id, $quote, $details): void {
             $number = $this->numbers->next($this->clock->today()->year());
-            $this->orders->save(WorkOrder::receive(
+            $order = WorkOrder::receive(
                 $id,
                 $number,
                 $quote->id,
@@ -69,7 +73,9 @@ final readonly class ConvertQuoteToWorkOrder
                 $details->withDiscount($quote->discount),
                 $quote->items,
                 $this->clock->now(),
-            ));
+            );
+            $this->orders->save($order);
+            $this->audit->record(WorkOrderAudit::entry($order, AuditAction::Created, AuditChange::initial(WorkOrderAudit::snapshot($order))));
         });
 
         return $id;

@@ -7,7 +7,11 @@ namespace Workshop\Quotes\Application;
 use Workshop\Quotes\Domain\QuoteId;
 use Workshop\Quotes\Domain\QuoteNotFound;
 use Workshop\Quotes\Domain\QuoteRepository;
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\FieldParser;
+use Workshop\Shared\Application\TransactionRunner;
 
 /**
  * Cambia condiciones y, si llegan, todas las partidas de la versión que se
@@ -19,6 +23,8 @@ final readonly class PatchQuote
     public function __construct(
         private QuoteRepository $quotes,
         private QuoteItemsParser $parser,
+        private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     /**
@@ -46,7 +52,17 @@ final readonly class PatchQuote
         $fields->throwIfInvalid();
         assert($terms !== null && $items !== null);
 
+        $before = QuoteAudit::snapshot($quote);
         $quote->revise($terms, $items);
-        $this->quotes->save($quote);
+        $diff = AuditChange::between($before, QuoteAudit::snapshot($quote));
+
+        $this->transaction->run(function () use ($quote, $diff): void {
+            $this->quotes->save($quote);
+
+            // Solo lo que cambia el precio: las condiciones y notas no van a la bitácora.
+            if ($diff !== []) {
+                $this->audit->record(QuoteAudit::entry($quote, AuditAction::Updated, $diff));
+            }
+        });
     }
 }

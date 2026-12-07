@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Workshop\WorkOrders\Application;
 
+use Workshop\Shared\Application\AuditAction;
+use Workshop\Shared\Application\AuditChange;
+use Workshop\Shared\Application\AuditTrail;
 use Workshop\Shared\Application\FieldParser;
+use Workshop\Shared\Application\TransactionRunner;
 use Workshop\WorkOrders\Domain\WorkOrderId;
 use Workshop\WorkOrders\Domain\WorkOrderNotFound;
 use Workshop\WorkOrders\Domain\WorkOrderRepository;
@@ -18,6 +22,8 @@ final readonly class PatchWorkOrder
     public function __construct(
         private WorkOrderRepository $orders,
         private WorkOrderItemsParser $parser,
+        private TransactionRunner $transaction,
+        private AuditTrail $audit,
     ) {}
 
     /**
@@ -45,7 +51,17 @@ final readonly class PatchWorkOrder
         $fields->throwIfInvalid();
         assert($details !== null && $items !== null);
 
+        $before = WorkOrderAudit::snapshot($order);
         $order->revise($details, $items);
-        $this->orders->save($order);
+        $diff = AuditChange::between($before, WorkOrderAudit::snapshot($order));
+
+        $this->transaction->run(function () use ($order, $diff): void {
+            $this->orders->save($order);
+
+            // Solo lo que cambia el precio: fechas, notas y kilometraje no van a la bitácora.
+            if ($diff !== []) {
+                $this->audit->record(WorkOrderAudit::entry($order, AuditAction::Updated, $diff));
+            }
+        });
     }
 }
