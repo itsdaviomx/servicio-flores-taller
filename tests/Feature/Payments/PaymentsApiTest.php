@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Ids;
 use Workshop\Customers\Infrastructure\Persistence\CustomerRecord;
@@ -119,9 +120,32 @@ describe('POST /work-orders/{id}/payments', function () {
             ->assertHeader('Idempotent-Replayed', 'true')
             ->assertJsonPath('data.id', $first->json('data.id'));
 
+        payOrder($order, ['amount' => '1000.00'])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'IDEMPOTENCY_KEY_REUSED');
+
         payOrder($order, key: 2)->assertCreated()->assertJsonPath('data.workOrder.balance', '500.00');
 
         $this->assertDatabaseCount('payments', 2);
+    });
+
+    it('revierte el pago si no se puede guardar la respuesta y permite reintentar', function () {
+        $order = payableOrder();
+        $fail = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$fail): void {
+            if ($fail && str_starts_with($query, 'update') && str_contains($query, 'idempotency_keys')) {
+                throw new RuntimeException('Falló el guardado de la respuesta de prueba.');
+            }
+        });
+
+        payOrder($order)->assertInternalServerError();
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseMissing('audit_logs', ['entity' => 'payment']);
+        $this->assertDatabaseMissing('idempotency_keys', ['idempotency_key' => paymentKey()]);
+
+        $fail = false;
+        payOrder($order)->assertCreated()->assertJsonPath('data.workOrder.balance', '2000.00');
+        $this->assertDatabaseCount('payments', 1);
     });
 
     it('valida tipos y campos', function () {
@@ -135,7 +159,8 @@ describe('POST /work-orders/{id}/payments', function () {
     });
 
     it('reporta todas las reglas juntas', function () {
-        payOrder(payableOrder(), ['amount' => '0', 'method' => 'cheque', 'paidOn' => '2026-12-31', 'invoiceNumber' => 'A-1'])
+        $order = payableOrder();
+        payOrder($order, ['amount' => '0', 'method' => 'cheque', 'paidOn' => '2026-12-31', 'invoiceNumber' => 'A-1'])
             ->assertUnprocessable()
             ->assertJsonPath('code', 'VALIDATION_FAILED')
             ->assertJsonPath('errors', [
@@ -146,6 +171,9 @@ describe('POST /work-orders/{id}/payments', function () {
             ]);
 
         $this->assertDatabaseCount('payments', 0);
+
+        // La reserva fallida no impide corregir el cuerpo con la misma clave.
+        payOrder($order)->assertCreated()->assertJsonPath('data.workOrder.balance', '2000.00');
     });
 
     it('la orden debe existir y no estar cancelada; entregada sí recibe pagos', function () {

@@ -79,6 +79,9 @@ debe duplicarse:
   `422 IDEMPOTENCY_KEY_REUSED`. Sin la cabecera, o si no es UUID → `400`.
 - Las claves son **de cada usuario** (en el portal, de cada link): la misma
   clave de otra persona es otra petición.
+- En el alta de pagos, dos peticiones simultáneas con la misma clave se
+  resuelven en orden. El pago y su respuesta se guardan juntos. Si el
+  primer intento falla, el siguiente puede registrar el pago.
 - Solo se guardan las respuestas **exitosas**: después de un `412`, `409` o
   `422` se puede corregir y reintentar con la misma clave.
 - La repetición se reconoce **antes** de comprobar la versión: si la

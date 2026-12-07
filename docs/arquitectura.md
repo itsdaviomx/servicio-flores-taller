@@ -175,6 +175,10 @@ flowchart LR
   ("se decide una vez") vive en la entidad y la versión la protege en la
   base, así que dos peticiones simultáneas con la misma clave tampoco
   deciden dos veces: una gana y la otra recibe `412`.
+  El alta de pagos reserva la clave antes de registrar el pago. La
+  reserva, el pago, la bitácora y la respuesta quedan en una transacción
+  de MySQL, así que un reintento simultáneo recibe la respuesta original
+  al terminar la primera petición exitosa.
 - **Pagos: dinero que no se edita.** `Payments` pregunta a Órdenes con su
   puerto `PayableOrders` (adaptador sobre el `WorkOrderRepository`) si la
   orden existe y no está cancelada. Un pago no cambia de monto ni se borra:

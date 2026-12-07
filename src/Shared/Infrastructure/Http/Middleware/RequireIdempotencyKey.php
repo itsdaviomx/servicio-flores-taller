@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Workshop\Shared\Infrastructure\Http\Middleware;
 
 use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -22,6 +23,9 @@ use Workshop\Shared\Infrastructure\Persistence\StoredResponse;
  */
 final readonly class RequireIdempotencyKey
 {
+    /** Para operaciones cuyos efectos se guardan en la misma conexión de base de datos. */
+    public const TRANSACTIONAL = self::class.':transactional';
+
     /**
      * Atributo de la petición con el dueño de las claves cuando no es un
      * usuario de la app (el portal pone el link): las claves de uno no
@@ -35,7 +39,7 @@ final readonly class RequireIdempotencyKey
     public function __construct(private IdempotencyStore $store) {}
 
     /** @param  Closure(Request): Response  $next */
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, ?string $mode = null): Response
     {
         $key = $request->headers->get('Idempotency-Key');
 
@@ -50,7 +54,24 @@ final readonly class RequireIdempotencyKey
         $key = strtolower($key);
         $scope = $this->scope($request);
         $fingerprint = $this->fingerprint($request);
-        $stored = $this->store->find($scope, $key);
+
+        if ($mode !== 'transactional') {
+            return $this->process($request, $next, $scope, $key, $fingerprint, reserved: false);
+        }
+
+        try {
+            return $this->store->withReservation($scope, $key, fn (): Response => $this->process(
+                $request, $next, $scope, $key, $fingerprint, reserved: true,
+            ));
+        } catch (HttpResponseException $error) {
+            return $error->getResponse();
+        }
+    }
+
+    /** @param  Closure(Request): Response  $next */
+    private function process(Request $request, Closure $next, string $scope, string $key, string $fingerprint, bool $reserved): Response
+    {
+        $stored = $this->store->find($scope, $key, locked: $reserved);
 
         if ($stored !== null) {
             if (! hash_equals($stored->fingerprint, $fingerprint)) {
@@ -62,13 +83,19 @@ final readonly class RequireIdempotencyKey
 
         $response = $next($request);
 
+        // Laravel convierte errores del controlador en respuestas. La
+        // excepción revierte la reserva y los efectos antes de devolverla.
+        if ($reserved && ! $response->isSuccessful()) {
+            throw new HttpResponseException($response);
+        }
+
         if ($response->isSuccessful()) {
             $this->store->remember($scope, $key, $request->method(), $request->path(), new StoredResponse(
                 $fingerprint,
                 $response->getStatusCode(),
                 $this->replayedHeaders($response),
                 (string) $response->getContent(),
-            ));
+            ), reserved: $reserved);
         }
 
         return $response;
