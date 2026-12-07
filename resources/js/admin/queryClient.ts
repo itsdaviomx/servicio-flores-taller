@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 
 import { isApiError } from '@/shared/api/client';
 
+import { auditKeys } from './audit/api';
 import { sessionKey } from './session';
 
 /**
@@ -16,7 +17,11 @@ function onUnauthenticated(error: unknown): void {
 
 export const queryClient: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError: onUnauthenticated }),
-    mutationCache: new MutationCache({ onError: onUnauthenticated }),
+    mutationCache: new MutationCache({
+        onError: onUnauthenticated,
+        // Casi todo cambio deja un renglón en la bitácora: la sección "Cambios" se vuelve a pedir.
+        onSuccess: () => void queryClient.invalidateQueries({ queryKey: auditKeys.all }),
+    }),
     defaultOptions: {
         queries: {
             staleTime: 30_000,

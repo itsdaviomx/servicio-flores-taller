@@ -59,6 +59,7 @@ export function HomePage() {
                 <nav aria-label="Más secciones" className="flex flex-wrap gap-3 md:hidden">
                     <LinkButton to="/pagos">Pagos del mes</LinkButton>
                     <LinkButton to="/catalogo">Catálogo de servicios</LinkButton>
+                    <LinkButton to="/bitacora">Bitácora</LinkButton>
                 </nav>
             </div>
         </>

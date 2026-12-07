@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 
 import { AppLayout } from './AppLayout';
+import { AuditLogPage } from './audit/AuditLogPage';
 import { CatalogPage } from './catalog/CatalogPage';
 import { EditServicePage, NewServicePage } from './catalog/ServiceFormPage';
 import { CollaboratorDetailPage } from './collaborators/CollaboratorDetailPage';
@@ -63,6 +64,7 @@ export const router = createBrowserRouter([
             { path: 'catalogo', element: <CatalogPage /> },
             { path: 'catalogo/nuevo', element: <NewServicePage /> },
             { path: 'catalogo/:serviceId/editar', element: <EditServicePage /> },
+            { path: 'bitacora', element: <AuditLogPage /> },
             { path: '*', element: <NotFoundPage /> },
         ],
     },

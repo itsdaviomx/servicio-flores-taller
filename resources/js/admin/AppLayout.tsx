@@ -14,6 +14,7 @@ const sections = [
     { to: '/pagos', label: 'Pagos', shortLabel: 'Pagos', matches: [], mobile: false },
     { to: '/colaboradores', label: 'Colaboradores', shortLabel: 'Maestros', matches: [], mobile: true },
     { to: '/catalogo', label: 'Catálogo', shortLabel: 'Catálogo', matches: [], mobile: false },
+    { to: '/bitacora', label: 'Bitácora', shortLabel: 'Bitácora', matches: [], mobile: false },
 ] as const;
 
 const mobileSections = sections.filter((section) => section.mobile);
