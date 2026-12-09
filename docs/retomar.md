@@ -1,10 +1,10 @@
 # Retomar el sistema del taller
 
-Actualizado el 7 de diciembre de 2026.
+Actualizado el 8 de diciembre de 2026.
 
 ## Punto de partida
 
-Todo lo descrito abajo está en `develop`, publicado con CI en verde: la PWA, la CSP, las correcciones de pagos, formularios y caché, la vigencia de las cotizaciones, la baja de clientes y vehículos con órdenes abiertas, el despliegue sin SSH, los respaldos de la base y las fotos y la captura en campo sin conexión, con CI ya contra MySQL 8.0 (último merge `bb8900d`). No quedan ramas de trabajo abiertas: al retomar, crea una `feature/*` desde `develop`. En ese corte, `main` seguía en el esqueleto inicial (`4158f65`).
+Todo lo descrito abajo está en `develop`, publicado con CI en verde: la PWA, la CSP, las correcciones de pagos, formularios y caché, la vigencia de las cotizaciones, la baja de clientes y vehículos con órdenes abiertas, el despliegue sin SSH, los respaldos de la base y las fotos y la captura en campo sin conexión, con CI ya contra MySQL 8.0 (último merge `8d5d155`). No quedan ramas de trabajo abiertas: al retomar, crea una `feature/*` desde `develop`. En ese corte, `main` seguía en el esqueleto inicial (`4158f65`).
 
 El flujo en línea ya cubre clientes, vehículos, cotizaciones de precio libre, órdenes, fotos, cobros y CSV mensual para la contadora. La PWA se puede instalar y abre sin red. En «Captura en campo» se registra sin señal un cliente nuevo con su vehículo, una cotización borrador y fotos, y se sube una sola vez al volver la conexión (fase 1.5; probada en Chrome, falta la tablet). El destino es un subdominio en el hosting compartido actual (cPanel con PHP 8.5 y MySQL 8.0, sin SSH). El despliegue por FTP y los respaldos están listos y ensayados en local ([despliegue](despliegue.md), [respaldos](respaldos.md)); faltan la primera instalación en el hosting y el uso en la tablet física.
 
