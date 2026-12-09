@@ -287,8 +287,8 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   `Accept` que toque (el CSV de pagos) y usa el nombre que propone el
   servidor.
 - **Altas con `PUT` y un UUIDv7 generado en el navegador**, uno por
-  formulario: repetir "Guardar" no duplica, y es el mismo camino que usará el
-  modo offline. El catálogo es la excepción: se edita con conexión y sus altas
+  formulario: repetir "Guardar" no duplica, y es el mismo camino que usa la
+  [captura en campo](#captura-en-campo). El catálogo es la excepción: se edita con conexión y sus altas
   usan `POST`, igual que los colaboradores. **Ediciones con `PATCH`** (JSON Merge Patch) solo con lo que
   cambió.
 - **Validación en el servidor:** el formulario muestra todos los errores del
@@ -403,12 +403,17 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   (`resources/icons/icon.svg`; los PNG de `public/app-icons/` salen de ahí), con
   una versión `maskable` para Android.
 - **Service worker** (`public/sw.js`, solo con el build de producción):
-  guarda la app, nunca datos. Las páginas van siempre a la red y, sin
-  conexión, se ve `public/offline.html` en vez del error del navegador; los
-  archivos de `/build/assets/` llevan huella en el nombre y se sirven de la
-  caché. La API, la sesión, las fotos y el portal (sus páginas y los
-  archivos que piden) siguen por la red. Trabajar sin internet es la fase
-  1.5.
+  guarda la app, nunca respuestas de la API (lo capturado sin conexión lo
+  guarda la app en IndexedDB: [captura en campo](#captura-en-campo)). Las
+  páginas van primero a la red, y cada respuesta buena se guarda como "la
+  app": todas las rutas son el mismo HTML, sin datos del usuario. Sin
+  conexión, o si la red tarda más de 4 segundos, se abre esa copia; sin
+  copia, `public/offline.html`. Al instalarse ya guarda la página y los
+  archivos de `/build/assets/` que carga, así que abre sin red desde la
+  primera visita. La copia conserva la cabecera CSP con la que llegó, cuyo
+  nonce es el de ese HTML. Los assets llevan huella en el nombre y se sirven
+  de la caché. La API, la sesión, las fotos y el portal (sus páginas y los
+  archivos que piden) siguen por la red.
 - **Un archivo que falta no se guarda.** La ruta general de React no
   contesta por un archivo (`/build/…` ni nada con extensión): un asset que
   aún no se sube da `404`, no la app con `200`. El worker además solo guarda
@@ -425,12 +430,56 @@ Dos entradas de Vite, para que el cliente no descargue la app interna:
   decide el usuario, para no perder un formulario a medias. En desarrollo
   (Vite) no hay versión ni aviso.
 - **Sin conexión:** mientras el equipo no tenga red, un aviso arriba dice
-  que para guardar cambios hace falta internet; lo ya abierto se sigue
-  viendo.
+  que para guardar cambios hace falta internet y lleva a Captura en campo;
+  lo ya abierto se sigue viendo.
 - **iOS:** `apple-touch-icon`, barra de estado blanca (`default`) y márgenes
   del área segura en los cuatro lados (`viewport-fit=cover`): con el celular
   en horizontal, la muesca no tapa el menú ni el contenido.
 - El portal del cliente no ofrece instalación ni registra su propio worker.
+
+### Captura en campo
+
+Para cotizar donde no hay señal (fase 1.5): en `/campo` se registra un
+cliente **nuevo**, su vehículo, una cotización borrador y sus fotos, y todo se
+queda en el iPad hasta que haya conexión. Los clientes ya registrados se
+buscan en Clientes, con internet: el iPad no guarda copia de la base. Pagos,
+órdenes y lo demás siguen siendo en línea. Código en
+`resources/js/admin/field/`.
+
+- **IndexedDB** (`taller-campo`): `captures` (lo escrito, tal como lo muestra
+  el formulario), `photos` (el JPEG ya reducido, como `ArrayBuffer`) y
+  `catalog` (copia de los servicios activos, para elegir partidas sin señal;
+  se renueva al abrir una captura con conexión). Se guarda mientras se
+  escribe, así que si iOS cierra la app (por ejemplo al abrir la cámara) no
+  se pierde nada. Al crear la primera captura se pide `storage.persist()`.
+- **Una sola vez.** Los UUIDv7 del cliente, el vehículo y la cotización se
+  generan al empezar la captura, y cada foto tiene el suyo como
+  `Idempotency-Key`. Al subir: `PUT` del cliente, `PUT` del vehículo, `PUT` de
+  la cotización (el servidor le pone el folio) y `POST` de cada foto. Cada
+  paso se anota en el iPad al terminar; si se corta la señal, se sigue donde
+  se quedó, y repetir un paso no duplica (`PUT` idempotente, la foto con
+  `Idempotent-Replayed`). Si la cotización ya existe con otro contenido (`409
+  QUOTE_ALREADY_EXISTS`: llegó, pero se perdió la respuesta y después se editó
+  aquí) se queda la del servidor. Al terminar, la captura y sus fotos se
+  borran del iPad.
+- **Cuándo sube:** al abrir la app, al volver la red, al regresar a la app y
+  cada minuto, mientras haya sesión. Una pestaña a la vez (Web Locks), y
+  nunca la captura que está abierta en el formulario.
+- **Errores:** sin red, un `5xx` o un `429` detienen la vuelta y se
+  reintenta después; un `401` lleva al login y se sigue al volver. Otro `4xx`
+  (un `422`) deja esa captura en "Revisar" con los errores en sus campos, y
+  se sigue con las demás. Lo que ya subió (por ejemplo, el cliente) queda en
+  solo lectura con un enlace a la app.
+- **Sesión sin red:** al iniciar sesión se recuerda el usuario (nombre y
+  correo, en `localStorage`); si al abrir la app no hay red, se usa ese.
+  Cerrar sesión lo olvida, pero las capturas pendientes se quedan y se suben
+  cuando alguien vuelva a entrar con internet (la app avisa antes de salir).
+- **Fotos locales** se muestran con URLs `blob:`, permitidas en `img-src`.
+- **iOS:** la app se instala en la pantalla de inicio. En Safari, lo que
+  guarda un sitio puede borrarse tras 7 días de uso del navegador sin
+  abrirlo; la app instalada cuenta solo sus propios días de uso, así que no
+  le aplica. El modo avión, la cámara y el cierre de la app por iOS se
+  prueban en la tablet real con HTTPS.
 
 ### Portal (`resources/js/portal`)
 
@@ -523,7 +572,9 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
   - Páginas (app interna y portal): `default-src 'self'`; scripts y estilos
     solo del mismo origen o con el nonce de la petición (los `<script>` de
     `@vite` y el meta `csp-nonce`, que Vite usa para lo que inserta); sin
-    `eval` ni código en línea; `img-src` y `connect-src` del mismo origen;
+    `eval` ni código en línea; `img-src` del mismo origen y `blob:` (las
+    fotos de la captura en campo que aún están en el iPad); `connect-src`
+    del mismo origen;
     `object-src 'none'`, `base-uri` y `form-action` `'self'` y
     `frame-ancestors 'none'`.
   - API: `default-src 'none'; frame-ancestors 'none'`.
@@ -562,7 +613,7 @@ acordó pagarles, cuándo salió el vehículo y cuándo regresó. La app respond
 | Fase | Alcance |
 |---|---|
 | 1 | Clientes, vehículos, catálogo, cotizaciones, órdenes con estados, colaboradores y asignaciones, fotos, pagos, portal del cliente (consulta + aceptar/rechazar), export para la contadora, bitácora, PWA instalable |
-| 1.5 | Offline en iPad: cliente, vehículo, cotización y fotos en IndexedDB con sincronización |
+| 1.5 | Offline en iPad: cliente, vehículo, cotización y fotos en IndexedDB con sincronización ([captura en campo](#captura-en-campo)) |
 | 2 | Gastos por trabajo y pagos a colaboradores, agenda, reportes, aseguradoras |
 
 ## Pendiente

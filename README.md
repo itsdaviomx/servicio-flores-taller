@@ -9,9 +9,11 @@ un portal donde el cliente sigue su vehículo y acepta o rechaza la cotización.
 **Stack:** PHP 8.5 · Laravel 13 · MySQL 8.0 · React 19 · TypeScript ·
 Tailwind CSS 4 · Vite · Pest · Larastan · Docker.
 
-> En desarrollo. El flujo en línea está disponible en el entorno local. La
-> captura sin conexión sigue en el plan. Consulta el [estado y próximos
-> pasos](docs/retomar.md) para retomar el trabajo.
+> En desarrollo. El flujo en línea está disponible en el entorno local, y
+> también la captura en campo sin conexión: cliente nuevo, vehículo,
+> cotización y fotos se guardan en el iPad y se suben una sola vez al volver
+> la señal ([cómo funciona](docs/arquitectura.md#captura-en-campo)). Consulta
+> el [estado y próximos pasos](docs/retomar.md) para retomar el trabajo.
 
 ## Arquitectura
 
