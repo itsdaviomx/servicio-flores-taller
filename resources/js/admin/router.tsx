@@ -14,6 +14,8 @@ import { CustomersPage } from './customers/CustomersPage';
 import { EditVehiclePage, NewVehiclePage } from './customers/VehicleFormPage';
 import { VehiclesPage } from './customers/VehiclesPage';
 import { HomePage } from './dashboard/HomePage';
+import { FieldCaptureFormPage, NewFieldCapturePage } from './field/FieldCaptureFormPage';
+import { FieldCapturesPage } from './field/FieldCapturesPage';
 import { LoginPage } from './LoginPage';
 import { OrderDetailPage } from './orders/OrderDetailPage';
 import { EditOrderPage, NewOrderPage } from './orders/OrderFormPage';
@@ -46,6 +48,9 @@ export const router = createBrowserRouter([
             { path: 'clientes/:customerId/vehiculos/nuevo', element: <NewVehiclePage /> },
             { path: 'vehiculos', element: <VehiclesPage /> },
             { path: 'vehiculos/:vehicleId/editar', element: <EditVehiclePage /> },
+            { path: 'campo', element: <FieldCapturesPage /> },
+            { path: 'campo/nueva', element: <NewFieldCapturePage /> },
+            { path: 'campo/:captureId', element: <FieldCaptureFormPage /> },
             { path: 'cotizaciones', element: <QuotesPage /> },
             { path: 'cotizaciones/nueva', element: <NewQuotePage /> },
             { path: 'cotizaciones/:quoteId', element: <QuoteDetailPage /> },
