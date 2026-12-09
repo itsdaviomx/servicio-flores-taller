@@ -95,7 +95,20 @@ fi
     done
 
     # Los assets anteriores se quedan: una pestaña abierta todavía los pide.
-    echo "$mirror --exclude-glob build/manifest.json \"$release_dir/public\" public"
+    # El .htaccess no va por fecha: se sube abajo, combinado.
+    echo "$mirror --exclude-glob build/manifest.json --exclude-glob .htaccess \"$release_dir/public\" public"
+
+    # public/.htaccess: el del release más los bloques que cPanel escribió en
+    # el del servidor, como el handler de PHP 8.5 (scripts/deploy/htaccess.sh).
+    # En la primera subida no existe y el `get` falla sin detener nada.
+    echo "set cmd:fail-exit no"
+    echo "get public/.htaccess -o \"$PWD/.deploy/htaccess.remote\""
+    echo "set cmd:fail-exit yes"
+    echo "!\"$PWD/scripts/deploy/htaccess.sh\" \"$release_dir/public/.htaccess\" \"$PWD/.deploy/htaccess.remote\" \"$PWD/.deploy/htaccess\""
+    if ! $dry_run; then
+        echo "put \"$PWD/.deploy/htaccess\" -o public/.htaccess"
+    fi
+
     # Solo las carpetas que falten; nunca toca fotos, logs ni sesiones.
     echo "$only_missing \"$release_dir/storage\" storage"
 
@@ -114,6 +127,10 @@ if $dry_run; then
 else
     echo "→ Subiendo $release a ${target:-ftp://${FTP_HOST:-}}/$dir"
 fi
+# Lo de una subida anterior no cuenta: si htaccess.sh falla, el `put` de su
+# salida (que no existe) detiene la subida.
+rm -f .deploy/htaccess .deploy/htaccess.remote
+
 # Desde .deploy, donde no hay carpetas con los nombres del servidor: en el
 # ensayo (file://) lftp confundiría `vendor` del destino con el local.
 (cd .deploy && lftp -f upload.lftp)
