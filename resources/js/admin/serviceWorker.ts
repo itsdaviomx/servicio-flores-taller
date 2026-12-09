@@ -1,7 +1,7 @@
 /**
- * Registra `public/sw.js`: la app abre rápido y, sin internet, muestra
- * "Sin conexión" en lugar del error del navegador. Solo con el build de
- * producción; en desarrollo los archivos los sirve Vite.
+ * Registra `public/sw.js`: la app abre rápido y, sin internet, abre la copia
+ * guardada para la captura en campo (o "Sin conexión" si aún no hay copia).
+ * Solo con el build de producción; en desarrollo los archivos los sirve Vite.
  */
 export function registerServiceWorker(): void {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) {
