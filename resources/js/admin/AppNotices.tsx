@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+
 import { useUpdateAvailable } from '@/shared/appVersion';
 import { Button } from '@/shared/ui/Button';
 import { useOnline } from '@/shared/useOnline';
@@ -15,7 +17,11 @@ export function AppNotices({ gutter }: { gutter: string }) {
         <div role="status" className="sticky top-0 z-20">
             {!online && (
                 <p className={`border-b border-amber-200 bg-amber-50 py-3 text-amber-950 ${gutter}`}>
-                    <strong className="font-semibold">Sin conexión.</strong> Para guardar cambios hace falta internet.
+                    <strong className="font-semibold">Sin conexión.</strong> Para guardar cambios hace falta internet; en{' '}
+                    <Link to="/campo" className="font-medium underline">
+                        Captura en campo
+                    </Link>{' '}
+                    puedes registrar un cliente nuevo y cotizar, y se sube después.
                 </p>
             )}
             {updateAvailable && (

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 
-import { formatMoney } from '@/shared/format';
+import { formatDateTime, formatMoney } from '@/shared/format';
 import { Button } from '@/shared/ui/Button';
 import { Sheet } from '@/shared/ui/Sheet';
 import { ErrorState, LoadingState } from '@/shared/ui/states';
 
 import { useServiceList, type Service } from '../catalog/api';
+import type { CatalogCopy } from '../field/catalog';
 
 /** Sin acentos ni mayúsculas: "pintura" encuentra "Pintura de puertas". */
 function normalize(text: string): string {
@@ -16,6 +17,8 @@ interface ServicePickerProps {
     open: boolean;
     onClose: () => void;
     onPick: (services: Service[]) => void;
+    /** Copia del catálogo en el iPad (captura en campo): se usa si no hay conexión. */
+    offlineCopy?: CatalogCopy | null | undefined;
 }
 
 /**
@@ -24,12 +27,15 @@ interface ServicePickerProps {
  * catálogo casi siempre cabe en una página (100), así que la búsqueda filtra
  * aquí, sin esperar a la red.
  */
-export function ServicePicker({ open, onClose, onPick }: ServicePickerProps) {
+export function ServicePicker({ open, onClose, onPick, offlineCopy = null }: ServicePickerProps) {
     const [text, setText] = useState('');
     const [selected, setSelected] = useState<Service[]>([]);
     const list = useServiceList('', 'active');
+    // Sin red la consulta falla o queda en pausa: entonces, la copia del iPad.
+    const unreachable = list.data === undefined && (list.isError || list.fetchStatus === 'paused');
+    const copy = unreachable ? offlineCopy : null;
 
-    const services = list.data?.pages.flatMap((page) => page.data) ?? [];
+    const services = copy?.services ?? list.data?.pages.flatMap((page) => page.data) ?? [];
     // Cada palabra en cualquier parte: "reparacion defensa" encuentra "Reparación de defensa trasera".
     const words = normalize(text).split(/\s+/).filter((word) => word !== '');
     const visible = services.filter((service) => {
@@ -90,9 +96,15 @@ export function ServicePicker({ open, onClose, onPick }: ServicePickerProps) {
                 className="mb-4 block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base focus:border-blue-600 focus:outline-2 focus:outline-blue-600/30"
             />
 
-            {list.isPending ? (
+            {copy !== null && (
+                <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
+                    Sin conexión: es el catálogo guardado en este iPad el {formatDateTime(copy.savedAt)}.
+                </p>
+            )}
+
+            {copy === null && list.isPending ? (
                 <LoadingState />
-            ) : list.isError ? (
+            ) : copy === null && list.isError ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : visible.length === 0 ? (
                 <p className="py-6 text-center text-slate-600">
@@ -131,7 +143,7 @@ export function ServicePicker({ open, onClose, onPick }: ServicePickerProps) {
                             </ul>
                         </fieldset>
                     ))}
-                    {list.hasNextPage && (
+                    {copy === null && list.hasNextPage && (
                         <Button className="w-full" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
                             {list.isFetchingNextPage ? 'Cargando…' : 'Ver más servicios'}
                         </Button>

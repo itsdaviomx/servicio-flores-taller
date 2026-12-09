@@ -165,7 +165,8 @@ async function send(method: Method, path: string, options: RequestOptions, retri
     const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
 
     if (writes) {
-        await ensureCsrfCookie();
+        // Sin red falla también la petición de abajo, que da el NETWORK_ERROR de siempre.
+        await ensureCsrfCookie().catch(() => undefined);
         headers['X-XSRF-TOKEN'] = readCookie('XSRF-TOKEN') ?? '';
     }
 
@@ -205,7 +206,7 @@ async function send(method: Method, path: string, options: RequestOptions, retri
 
     // El token CSRF venció (sesión larga en el iPad): uno nuevo y otro intento.
     if (response.status === 419 && writes && !retried) {
-        await ensureCsrfCookie(true);
+        await ensureCsrfCookie(true).catch(() => undefined);
 
         return send(method, path, options, true);
     }

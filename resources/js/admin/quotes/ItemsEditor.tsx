@@ -5,6 +5,7 @@ import { centsToDecimal } from '@/shared/money';
 import { Button } from '@/shared/ui/Button';
 
 import type { Service } from '../catalog/api';
+import type { CatalogCopy } from '../field/catalog';
 import { newRow, type ItemRow } from './formValues';
 import { ServicePicker } from './ServicePicker';
 
@@ -17,6 +18,8 @@ interface ItemsEditorProps {
     amounts: (bigint | null)[];
     /** Errores del servidor de una partida y campo. */
     errorsFor: (row: ItemRow, field: ItemField) => string[];
+    /** Captura en campo: el catálogo guardado en el iPad, para elegir sin conexión. */
+    catalogCopy?: CatalogCopy | null | undefined;
 }
 
 const inputClass =
@@ -28,7 +31,7 @@ const inputClass =
  * pueden ajustar) o libres. Con espacio (iPad horizontal, computadora) se
  * ven como tabla; si no, una tarjeta por partida.
  */
-export function ItemsEditor({ rows, onChange, amounts, errorsFor }: ItemsEditorProps) {
+export function ItemsEditor({ rows, onChange, amounts, errorsFor, catalogCopy = null }: ItemsEditorProps) {
     const [picking, setPicking] = useState(false);
 
     function update(key: string, field: 'description' | 'quantity' | 'unitPrice', value: string) {
@@ -94,7 +97,7 @@ export function ItemsEditor({ rows, onChange, amounts, errorsFor }: ItemsEditorP
                 <Button onClick={addFree}>+ Partida libre</Button>
             </div>
 
-            <ServicePicker open={picking} onClose={() => setPicking(false)} onPick={addServices} />
+            <ServicePicker open={picking} onClose={() => setPicking(false)} onPick={addServices} offlineCopy={catalogCopy} />
         </div>
     );
 }

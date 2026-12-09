@@ -1,8 +1,13 @@
+import { useState } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 
+import { plural } from '@/shared/format';
 import { buttonClass } from '@/shared/ui/Button';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 
 import { AppNotices } from './AppNotices';
+import { useCaptures } from './field/captures';
+import { useFieldSync } from './field/sync';
 import { useLogout, useSession } from './session';
 
 // shortLabel: el menú inferior del celular tiene ~75 px por sección y caben
@@ -12,6 +17,7 @@ const sections = [
     { to: '/cotizaciones', label: 'Cotizaciones', shortLabel: 'Cotizar', matches: [], mobile: true },
     { to: '/ordenes', label: 'Órdenes', shortLabel: 'Órdenes', matches: [], mobile: true },
     { to: '/clientes', label: 'Clientes', shortLabel: 'Clientes', matches: ['/vehiculos'], mobile: true },
+    { to: '/campo', label: 'Captura en campo', shortLabel: 'Campo', matches: [], mobile: false },
     { to: '/pagos', label: 'Pagos', shortLabel: 'Pagos', matches: [], mobile: false },
     { to: '/colaboradores', label: 'Colaboradores', shortLabel: 'Maestros', matches: [], mobile: true },
     { to: '/catalogo', label: 'Catálogo', shortLabel: 'Catálogo', matches: [], mobile: false },
@@ -43,9 +49,26 @@ export function AppLayout() {
     const navigate = useNavigate();
     const session = useSession();
     const logout = useLogout();
+    const captures = useCaptures();
+    const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+    // Lo capturado en campo que sigue en este iPad (sin subir).
+    const pending = captures.data?.length ?? 0;
+
+    useFieldSync(session.data !== null && session.data !== undefined);
 
     function signOut() {
+        setConfirmingSignOut(false);
         logout.mutate(undefined, { onSettled: () => void navigate('/login', { replace: true }) });
+    }
+
+    function requestSignOut() {
+        if (pending > 0) {
+            setConfirmingSignOut(true);
+
+            return;
+        }
+
+        signOut();
     }
 
     return (
@@ -69,6 +92,12 @@ export function AppLayout() {
                                         }`}
                                     >
                                         {section.label}
+                                        {section.to === '/campo' && pending > 0 && (
+                                            <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-950">
+                                                {pending}
+                                                <span className="sr-only"> sin subir</span>
+                                            </span>
+                                        )}
                                     </Link>
                                 </li>
                             );
@@ -79,7 +108,7 @@ export function AppLayout() {
                     <p className="truncate text-sm text-slate-600">{session.data?.name}</p>
                     <button
                         type="button"
-                        onClick={signOut}
+                        onClick={requestSignOut}
                         disabled={logout.isPending}
                         className={buttonClass('ghost', 'mt-1 -ml-4 px-4')}
                     >
@@ -93,7 +122,7 @@ export function AppLayout() {
                     className={`flex items-center justify-between border-b border-slate-200 bg-white pt-[env(safe-area-inset-top)] md:hidden ${gutter}`}
                 >
                     <p className="py-3 text-lg font-semibold">Taller</p>
-                    <button type="button" onClick={signOut} disabled={logout.isPending} className={buttonClass('ghost')}>
+                    <button type="button" onClick={requestSignOut} disabled={logout.isPending} className={buttonClass('ghost')}>
                         Salir
                     </button>
                 </header>
@@ -132,6 +161,19 @@ export function AppLayout() {
             </nav>
 
             <ScrollRestoration />
+
+            <ConfirmDialog
+                open={confirmingSignOut}
+                title="¿Cerrar sesión?"
+                confirmLabel="Cerrar sesión"
+                confirmVariant="primary"
+                pending={logout.isPending}
+                onConfirm={signOut}
+                onCancel={() => setConfirmingSignOut(false)}
+            >
+                En este iPad {pending === 1 ? 'hay 1 captura en campo que no se ha' : `hay ${plural(pending, 'captura')} en campo que no se han`}{' '}
+                subido. Se quedan guardadas aquí y se suben cuando alguien vuelva a iniciar sesión con internet.
+            </ConfirmDialog>
         </div>
     );
 }

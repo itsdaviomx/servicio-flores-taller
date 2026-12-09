@@ -57,6 +57,7 @@ export function HomePage() {
 
                 {/* En el celular la barra de abajo no tiene estas secciones; en el iPad están en la lateral. */}
                 <nav aria-label="Más secciones" className="flex flex-wrap gap-3 md:hidden">
+                    <LinkButton to="/campo">Captura en campo</LinkButton>
                     <LinkButton to="/pagos">Pagos del mes</LinkButton>
                     <LinkButton to="/catalogo">Catálogo de servicios</LinkButton>
                     <LinkButton to="/bitacora">Bitácora</LinkButton>

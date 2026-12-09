@@ -1,10 +1,15 @@
 /*
  * Service worker de la app interna (docs/arquitectura.md, "PWA").
  *
- * Guarda la app, nunca datos: la API trae datos personales y no se guarda en
- * ningún lado del navegador.
+ * Guarda la app, nunca datos: las respuestas de la API no se guardan aquí.
+ * (Lo que se captura sin conexión lo guarda la app en IndexedDB.)
  *
- * - Páginas de la app: siempre de la red. Sin conexión, /offline.html.
+ * - Páginas de la app: de la red y, si responde, se guarda una copia; todas
+ *   las rutas son el mismo HTML. Sin conexión, o si la red tarda más de
+ *   NAVIGATION_TIMEOUT, se abre esa copia, para la captura en campo. Sin copia,
+ *   /offline.html.
+ * - Al instalarse guarda de una vez la página y los archivos que carga: así
+ *   abre sin conexión desde la primera visita.
  * - /build/assets/* que pide la app interna: llevan una huella en el nombre,
  *   así que nunca cambian; se sirven de la caché y se conservan los más
  *   recientes. Solo se guarda una respuesta que de verdad es el archivo
@@ -20,11 +25,14 @@
  * suyas: `shell-vN` y `assets-vN`).
  */
 
-const VERSION = 2;
+const VERSION = 3;
 const SHELL_CACHE = `shell-v${VERSION}`;
 const ASSETS_CACHE = `assets-v${VERSION}`;
 const OWN_CACHE = /^(shell|assets)-v\d+$/;
 const OFFLINE_URL = '/offline.html';
+// La app: Laravel entrega el mismo HTML en todas sus rutas (routes/web.php).
+const APP_URL = '/';
+const NAVIGATION_TIMEOUT = 4000;
 const MAX_ASSETS = 60;
 
 // Tipo esperado según la extensión. Con otra extensión, basta con que no sea
@@ -39,10 +47,15 @@ function isOutsideApp(pathname) {
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches
-            .open(SHELL_CACHE)
-            .then((cache) => cache.add(new Request(OFFLINE_URL, { cache: 'reload' })))
-            .then(() => self.skipWaiting()),
+        (async () => {
+            const cache = await caches.open(SHELL_CACHE);
+            await cache.add(new Request(OFFLINE_URL, { cache: 'reload' }));
+            // Si no se puede (sin red), se guarda en la siguiente visita.
+            await fetch(new Request(APP_URL, { cache: 'reload' }))
+                .then((response) => storeApp(response))
+                .catch(() => undefined);
+            await self.skipWaiting();
+        })(),
     );
 });
 
@@ -70,7 +83,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (request.mode === 'navigate') {
-        event.respondWith(fetch(request).catch(() => offlinePage()));
+        event.respondWith(page(event));
 
         return;
     }
@@ -80,11 +93,83 @@ self.addEventListener('fetch', (event) => {
     }
 });
 
+/**
+ * Una página de la app: de la red, guardando una copia. Sin red (o si tarda y
+ * hay copia), la copia; sin copia, /offline.html.
+ */
+async function page(event) {
+    const fromNetwork = fetch(event.request).then((response) => {
+        keep(event, storeApp(response.clone()));
+
+        return response;
+    });
+    const saved = await fromShell(APP_URL);
+
+    if (saved === undefined) {
+        return fromNetwork.catch(() => offlinePage());
+    }
+
+    // Con mala señal la página puede tardar mucho: después de un rato, la copia.
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(saved), NAVIGATION_TIMEOUT));
+
+    return Promise.race([fromNetwork, timeout]).catch(() => saved);
+}
+
 async function offlinePage() {
+    return (await fromShell(OFFLINE_URL)) ?? Response.error();
+}
+
+async function fromShell(url) {
     try {
-        return (await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE })) ?? Response.error();
+        return await caches.match(url, { cacheName: SHELL_CACHE });
     } catch {
-        return Response.error();
+        return undefined;
+    }
+}
+
+/**
+ * Guarda la página de la app si es la página (200, HTML, sin redirección; no
+ * un error ni el mantenimiento) y los archivos de /build/assets/ que carga.
+ * La copia trae su CSP con el mismo nonce que su HTML, así que abre igual.
+ */
+async function storeApp(response) {
+    const type = (response.headers.get('Content-Type') ?? '').toLowerCase();
+
+    if (!response.ok || response.type !== 'basic' || response.redirected || !type.includes('text/html')) {
+        return;
+    }
+
+    try {
+        const html = await response.clone().text();
+        const assets = [...new Set(html.match(/\/build\/assets\/[\w.-]+/g) ?? [])];
+
+        await Promise.all(assets.map((path) => precache(path)));
+        await (await caches.open(SHELL_CACHE)).put(APP_URL, response);
+    } catch {
+        // Sin espacio o sin red a la mitad: se intenta en la siguiente visita.
+    }
+}
+
+async function precache(path) {
+    const request = new Request(path);
+
+    if ((await fromCache(request)) !== undefined) {
+        return;
+    }
+
+    const response = await fetch(request);
+
+    if (isAsset(request, response)) {
+        await store(request, response);
+    }
+}
+
+/** Que el navegador no corte una escritura en caché que sigue después de responder. */
+function keep(event, promise) {
+    try {
+        event.waitUntil(promise);
+    } catch {
+        // El evento ya terminó: se guarda igual, sin esperar.
     }
 }
 
@@ -105,13 +190,7 @@ async function asset(event) {
     const response = await fetch(request);
 
     if (isAsset(request, response)) {
-        const stored = store(request, response.clone());
-
-        try {
-            event.waitUntil(stored);
-        } catch {
-            // El evento ya terminó: se guarda igual, sin esperar.
-        }
+        keep(event, store(request, response.clone()));
     }
 
     return response;
