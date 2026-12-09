@@ -49,7 +49,8 @@ it('protege las páginas con un nonce que coincide con el del HTML', function (s
             'default-src' => "'self'",
             'script-src' => "'self' 'nonce-{$nonce}'",
             'style-src' => "'self' 'nonce-{$nonce}'",
-            'img-src' => "'self'",
+            // blob: las fotos de la captura en campo que aún están en el iPad.
+            'img-src' => "'self' blob:",
             'connect-src' => "'self'",
             'object-src' => "'none'",
             'base-uri' => "'self'",

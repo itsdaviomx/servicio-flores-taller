@@ -18,8 +18,10 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * - Páginas (app interna y portal): scripts, estilos, imágenes y conexiones
  *   solo del mismo origen; los `<script>` que pone `@vite` llevan un nonce
- *   nuevo en cada petición. Sin `eval`, sin estilos ni scripts en línea, sin
- *   `<object>`, y nadie puede meter la app en un marco.
+ *   nuevo en cada petición. Las imágenes también de `blob:`: las fotos de la
+ *   captura en campo que siguen en el iPad (solo las crea la propia página).
+ *   Sin `eval`, sin estilos ni scripts en línea, sin `<object>`, y nadie
+ *   puede meter la app en un marco.
  * - API: JSON y archivos que no cargan nada (`default-src 'none'`).
  * - Desarrollo: con el servidor de Vite corriendo se permite su origen y su
  *   websocket (recarga en caliente). La página de error de Laravel en modo
@@ -65,7 +67,7 @@ final readonly class ApplyContentSecurityPolicy
             'default-src' => $self,
             'script-src' => "{$self} 'nonce-{$nonce}'",
             'style-src' => "{$self} 'nonce-{$nonce}'",
-            'img-src' => $self,
+            'img-src' => "{$self} blob:",
             'connect-src' => $connect,
             'object-src' => "'none'",
             'base-uri' => "'self'",
